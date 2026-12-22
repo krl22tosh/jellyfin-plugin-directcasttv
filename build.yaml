@@ -1,0 +1,19 @@
+---
+name: "DirectCastTV"
+guid: "a4f8c1d2-6b3e-4f9a-9c12-8e7d6c5b4a3f"
+version: "1.22.0.0"
+targetAbi: "12.4.0.0"
+framework: "net10.0"
+overview: "Native Jellyfin Live TV provider combining IPTV/XMLTV aggregation and 24/7 virtual linear channels."
+description: >
+  DirectCastTV provides native ILiveTvService channels with 100+ library-based virtual presets,
+  vector SVG channel icons, rich metadata, Music Video/Music/Audiobook channels, SUB/WAVE radio,
+  FreshRSS briefing with background music, and Personal Weather Station with NWS extreme alerts.
+category: "LiveTV"
+owner: "DirectCastTV"
+artifacts:
+  - "Jellyfin.Plugin.DirectCastTV.dll"
+changelog: >
+  v1.21.0.0: Added 40 curated library-based virtual channels (401-440) covering decades, genres,
+  themes, music videos, music, and audiobooks; upgraded SVG generator with 20 vector icon glyphs
+  and rich metadata descriptions across all presets.

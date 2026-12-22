@@ -1,0 +1,33 @@
+# Secrets & environment
+.env
+.env.*
+*.env
+secrets.yaml
+*.pem
+*.key
+*.p12
+*.pfx
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+*.bak
+
+# Logs & temp
+*.log
+*.tmp
+tmp/
+# .NET / C#
+bin/
+obj/
+out/
+publish/
+*.user
+*.suo
+*.cache
+.nuget/

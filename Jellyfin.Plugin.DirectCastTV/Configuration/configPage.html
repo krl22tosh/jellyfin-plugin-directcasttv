@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>DirectCastTV</title>
+    <style>
+        .dc-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0; }
+        .dc-card { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+        .dc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+        .dc-ch-card { background: rgba(0,0,0,0.28); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+        .dc-ch-logo { width: 100%; height: 110px; object-fit: cover; background: #0f172a; }
+        .dc-ch-body { padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+        .dc-ch-title { font-weight: 700; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
+        .dc-ch-meta { font-size: 12px; opacity: 0.78; }
+        .dc-actions { display: flex; gap: 8px; margin-top: 6px; }
+        .dc-btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.08); color: #fff; cursor: pointer; }
+        .dc-btn-danger { background: rgba(185,28,28,0.65); border-color: rgba(248,113,113,0.4); }
+        .dc-btn-primary { background: #2563eb; border-color: #60a5fa; font-weight: 600; }
+        .dc-modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.72); display: none; align-items: center; justify-content: center; z-index: 9999; padding: 16px; }
+        .dc-modal { background: #1e293b; border: 1px solid rgba(255,255,255,0.18); border-radius: 12px; width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; padding: 20px; color: #fff; }
+        .dc-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .dc-field { margin-bottom: 10px; }
+        .dc-field label { display: block; font-size: 12px; opacity: 0.85; margin-bottom: 4px; }
+        .dc-field input, .dc-field select { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: #0f172a; color: #fff; box-sizing: border-box; }
+        .dc-search { padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: #0f172a; color: #fff; min-width: 220px; }
+    </style>
+</head>
+<body>
+<div id="DirectCastTVConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <h2>DirectCastTV — Visual Live TV Builder</h2>
+            <p>Native Jellyfin Live TV with zero-transcode streaming, automatic SVG channel logos, and support for Genres, Collections, Playlists, and Series.</p>
+
+            <div class="dc-card" id="dcLiveCard">
+                <div class="dc-toolbar" style="justify-content:space-between;margin-top:0;">
+                    <h3 style="margin:0;">Live Status &amp; Remote</h3>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" id="dcStatusRefreshBtn" class="dc-btn-sm">Refresh Status</button>
+                        <button type="button" id="dcStopAllBtn" class="dc-btn-sm dc-btn-danger">Stop All Relays</button>
+                    </div>
+                </div>
+                <div id="dcLiveSummary" style="font-size:13px;line-height:1.5;margin-bottom:10px;opacity:0.9;">Loading status...</div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                    <select id="dcRemoteDevice" style="padding:7px 10px;border-radius:6px;border:1px solid rgba(255,255,255,0.2);background:#0f172a;color:#fff;min-width:160px;"></select>
+                    <select id="dcRemoteChannel" style="padding:7px 10px;border-radius:6px;border:1px solid rgba(255,255,255,0.2);background:#0f172a;color:#fff;min-width:200px;"></select>
+                    <button type="button" id="dcRemoteTuneBtn" class="dc-btn-sm dc-btn-primary">Tune</button>
+                    <span id="dcRemoteMsg" style="font-size:12px;opacity:0.85;"></span>
+                </div>
+            </div>
+
+            <div class="dc-card">
+                <h3 style="margin-top:0;">Global Settings</h3>
+                <div class="dc-row">
+                    <div class="dc-field">
+                        <label for="ServerBaseUrl">Server Base URL</label>
+                        <input id="ServerBaseUrl" type="text" placeholder="http://127.0.0.1:8096" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="FfmpegPath">FFmpeg Path</label>
+                        <input id="FfmpegPath" type="text" placeholder="/usr/lib/jellyfin-ffmpeg/ffmpeg" />
+                    </div>
+                </div>
+                <div class="dc-row" style="margin-top:10px;">
+                    <div class="dc-field">
+                        <label for="NormalizeWidth">Normalize Width (QSV)</label>
+                        <input id="NormalizeWidth" type="number" min="640" max="3840" value="1280" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="NormalizeHeight">Normalize Height (QSV)</label>
+                        <input id="NormalizeHeight" type="number" min="360" max="2160" value="720" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="NormalizeVideoBitrateKbps">Normalize Bitrate (kbps)</label>
+                        <input id="NormalizeVideoBitrateKbps" type="number" min="1000" max="20000" value="4500" />
+                    </div>
+                </div>
+                <div class="dc-toolbar" style="margin-bottom:0;">
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                        <input id="ZeroTranscodeMode" type="checkbox" /> Zero-Transcode Mode
+                    </label>
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                        <input id="EnableStreamMultiplexing" type="checkbox" /> 1-to-N IPTV Stream Multiplexing
+                    </label>
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                        <input id="SingleActiveChannelOnly" type="checkbox" /> Global Single Channel Lock
+                    </label>
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                        <input id="PerDeviceChannelLock" type="checkbox" /> Per-Device Lock (allow multiple TVs)
+                    </label>
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                        <input id="NormalizeMixedCodecsWithQsv" type="checkbox" /> Auto-Normalize Mixed Codecs (h264_qsv)
+                    </label>
+                </div>
+            </div>
+
+            
+            <div class="dc-card">
+                <h3 style="margin-top:0;">AI Channel Builder (LiteLLM / Ollama)</h3>
+                <div class="dc-row">
+                    <div class="dc-field">
+                        <label>Provider</label>
+                        <select id="AiProvider">
+                            <option value="Ollama">Ollama</option>
+                            <option value="LiteLLM">LiteLLM Proxy</option>
+                        </select>
+                    </div>
+                    <div class="dc-field">
+                        <label>Endpoint URL</label>
+                        <input id="AiEndpointUrl" type="text" placeholder="http://127.0.0.1:11434 or http://host:4000" />
+                    </div>
+                </div>
+                <div class="dc-row">
+                    <div class="dc-field">
+                        <label>Model</label>
+                        <input id="AiModel" type="text" placeholder="llama3.2 or gpt-4o-mini" />
+                    </div>
+                    <div class="dc-field">
+                        <label>API Key (optional for Ollama)</label>
+                        <input id="AiApiKey" type="password" placeholder="Leave blank for local Ollama" />
+                    </div>
+                </div>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-bottom:10px;">
+                    <input id="AiEnabled" type="checkbox" /> Enable AI Channel Builder
+                </label>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <input id="AiPrompt" type="text" placeholder="e.g. Create a 90s sci-fi action movie channel" style="flex:1;min-width:240px;padding:8px 10px;border-radius:6px;border:1px solid rgba(255,255,255,0.2);background:#0f172a;color:#fff;" />
+                    <button type="button" id="dcAiTestBtn" class="dc-btn-sm">Test AI Connection</button><button type="button" id="dcAiGenBtn" class="dc-btn-sm dc-btn-primary">Generate Channel with AI</button>
+                </div>
+                <div id="dcAiStatus" style="font-size:12px;margin-top:8px;opacity:0.85;"></div>
+            </div>
+
+            <div class="dc-card">
+                <h3 style="margin-top:0;">Home Assistant Webhook (Optional)</h3>
+                <div class="dc-row">
+                    <div class="dc-field" style="grid-column: 1 / -1;">
+                        <label for="HaWebhookUrl">Webhook URL</label>
+                        <input id="HaWebhookUrl" type="text" placeholder="http://homeassistant.local:8123/api/webhook/directcast_tv" />
+                    </div>
+                </div>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                    <input id="HaWebhookEnabled" type="checkbox" /> Enable outbound webhooks (channel_started/stopped, relay_error, source_refresh_failed, guide_refreshed, chronolists_synced)
+                </label>
+            </div>
+
+            <div class="dc-card">
+                <h3 style="margin:0 0 10px 0;">SUB/WAVE, FreshRSS &amp; Personal Weather Station (PWS)</h3>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:10px;">
+                    <label style="display:flex;align-items:center;gap:6px;font-size:13px;">
+                        <input id="SubwaveEnabled" type="checkbox" /> Enable SUB/WAVE Radio
+                    </label>
+                    <div class="dc-field">
+                        <label for="SubwaveBaseUrl">SUB/WAVE URL</label>
+                        <input id="SubwaveBaseUrl" type="text" placeholder="http://192.168.1.182:7700" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="SubwaveChannelNumber">Ch #</label>
+                        <input id="SubwaveChannelNumber" type="text" placeholder="350" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="SubwaveChannelName">Channel Name</label>
+                        <input id="SubwaveChannelName" type="text" placeholder="SUB/WAVE Radio" />
+                    </div>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:10px;">
+                    <label style="display:flex;align-items:center;gap:6px;font-size:13px;">
+                        <input id="FreshRssEnabled" type="checkbox" /> Enable FreshRSS Briefing
+                    </label>
+                    <div class="dc-field">
+                        <label for="FreshRssBaseUrl">FreshRSS URL (or RSS Feed)</label>
+                        <input id="FreshRssBaseUrl" type="text" placeholder="http://192.168.1.182:8080" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="FreshRssUser">User</label>
+                        <input id="FreshRssUser" type="text" placeholder="karl" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="FreshRssApiPassword">API Password</label>
+                        <input id="FreshRssApiPassword" type="password" placeholder="Google Reader API pass" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="FreshRssChannelNumber">Ch #</label>
+                        <input id="FreshRssChannelNumber" type="text" placeholder="351" />
+                    </div>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+                    <label style="display:flex;align-items:center;gap:6px;font-size:13px;">
+                        <input id="PwsEnabled" type="checkbox" /> Enable Weather Station (PWS)
+                    </label>
+                    <div class="dc-field">
+                        <label for="PwsFeedUrl">PWS JSON Feed URL</label>
+                        <input id="PwsFeedUrl" type="text" placeholder="WU / Ambient / Open-Meteo JSON URL" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="PwsStationName">Station Name</label>
+                        <input id="PwsStationName" type="text" placeholder="Local Weather" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="PwsChannelNumber">Ch #</label>
+                        <input id="PwsChannelNumber" type="text" placeholder="352" />
+                    </div>
+                </div>
+            </div>
+
+            <div class="dc-card">
+                <div class="dc-toolbar" style="justify-content:space-between;margin-top:0;">
+                    <h3 style="margin:0;">Virtual 24/7 Channels (<span id="dcChCount">0</span>)</h3>
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                        <input id="dcSearch" class="dc-search" type="text" placeholder="Search channels..." />
+                        <button type="button" id="dcAddBtn" class="dc-btn-sm dc-btn-primary">+ Add Channel</button>
+                        <button type="button" id="dcLoadPresetsBtn" class="dc-btn-sm">Load 61 Pre-Built Channels</button>
+                        <button type="button" id="dcAddChronoBtn" class="dc-btn-sm dc-btn-primary">+ Add 18 Chronolists Channels</button>
+                        <button type="button" id="dcSyncChronoBtn" class="dc-btn-sm">Sync Chronolists Order</button>
+                        <button type="button" id="dcGenTopGenresBtn" class="dc-btn-sm dc-btn-primary">+ Top 10 MV/Music &amp; Audiobook</button>
+                        <button type="button" id="dcAddExpandedBtn" class="dc-btn-sm dc-btn-primary">+ Add 40 Library Channels</button>
+                    </div>
+                </div>
+                <div id="dcChannelGrid" class="dc-grid"></div>
+            </div>
+
+            <div class="dc-card">
+                <div class="dc-toolbar" style="justify-content:space-between;margin-top:0;">
+                    <h3 style="margin:0;">IPTV Sources (Optional)</h3>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" id="dcAddSamsungBtn" class="dc-btn-sm dc-btn-primary">+ Add Samsung TV Plus (8182)</button><button type="button" id="dcAddIptvBtn" class="dc-btn-sm">+ Add Custom IPTV</button></div>
+                </div>
+                <div id="dcIptvList"></div>
+            </div>
+
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
+                <button type="button" id="dcRefreshNowBtn" class="dc-btn-sm" style="padding:10px 16px;">Refresh EPG &amp; Items Now</button>
+                <span id="dcRefreshStatus" style="align-self:center;font-size:12px;opacity:0.85;"></span>
+            </div>
+            <button type="button" id="dcSaveAllBtn" is="emby-button" class="raised button-submit block emby-button">
+                <span>Save &amp; Refresh Native Live TV Guide</span>
+            </button>
+        </div>
+    </div>
+
+    <div id="dcModalBackdrop" class="dc-modal-backdrop">
+        <div class="dc-modal">
+            <h3 id="dcModalTitle" style="margin-top:0;">Edit Channel</h3>
+            <div class="dc-row">
+                <div class="dc-field">
+                    <label>Channel Number</label>
+                    <input id="mNum" type="text" />
+                </div>
+                <div class="dc-field">
+                    <label>Channel Name</label>
+                    <input id="mName" type="text" />
+                </div>
+            </div>
+            <div class="dc-row">
+                <div class="dc-field">
+                    <label>Source Type</label>
+                    <select id="mSourceType">
+                        <option value="Auto">Auto (Filters below)</option>
+                        <option value="Collection">Jellyfin Collection</option>
+                        <option value="Playlist">Jellyfin Playlist</option>
+                    </select>
+                </div>
+                <div class="dc-field">
+                    <label>Collection / Playlist Name</label>
+                    <input id="mSourceName" list="dcSourceDatalist" placeholder="Pick or type name..." />
+                    <datalist id="dcSourceDatalist"></datalist>
+                </div>
+            </div>
+            <div class="dc-row">
+                <div class="dc-field">
+                    <label>Include Item Types</label>
+                    <select id="mTypes">
+                        <option value="MusicVideo">Music Videos</option>
+                        <option value="Audio">Music (Audio + Cover)</option>
+                        <option value="AudioBook">Audiobooks (Audio + Cover)</option>
+                        <option value="Movie,Episode">Movies &amp; TV Episodes</option>
+                        <option value="Movie">Movies Only</option>
+                        <option value="Episode">TV Episodes Only</option>
+                    </select>
+                </div>
+                <div class="dc-field">
+                    <label>Sort Order</label>
+                    <select id="mSort">
+                        <option value="Sequential">Sequential (Books/Chapters)</option>
+                        <option value="Shuffle">Deterministic Shuffle</option>
+                        <option value="Chronolists">Chronolists Watch Order (from chronolists.com)</option>
+                        <option value="Chronological">Release Date Order (Premiere Date)</option>
+                        <option value="DateCreatedDesc">Recently Added First</option>
+                    </select>
+                </div>
+            </div>
+            <div class="dc-row">
+                <div class="dc-field">
+                    <label>Genre Filter (comma-separated)</label>
+                    <input id="mGenres" list="dcGenreDatalist" placeholder="Comedy, Sci-Fi..." />
+                    <datalist id="dcGenreDatalist"></datalist>
+                </div>
+                <div class="dc-field">
+                    <label>Series / Title Keywords (comma-separated)</label>
+                    <input id="mKeywords" placeholder="Simpsons, Futurama..." />
+                </div>
+            </div>
+            <div class="dc-row">
+                <div class="dc-field">
+                    <label>Min Year (optional)</label>
+                    <input id="mMinYear" type="number" />
+                </div>
+                <div class="dc-field">
+                    <label>Max Year (optional)</label>
+                    <input id="mMaxYear" type="number" />
+                </div>
+            </div>
+            <div class="dc-row">
+                <div class="dc-field">
+                    <label>Episode # Only (e.g. 1 for Pilots)</label>
+                    <input id="mEpNum" type="number" />
+                </div>
+                <div class="dc-field">
+                    <label>Default Logo Accent Color</label>
+                    <input id="mColor" type="color" value="#2563eb" style="height:38px;padding:2px;" />
+                </div>
+            </div>
+            <div class="dc-field">
+                <label>Custom Logo URL (leave blank for automatic SVG logo)</label>
+                <input id="mLogo" type="text" placeholder="Leave blank for default logo" />
+            </div>
+            <div class="dc-field">
+                <label>Time-of-Day Schedule Blocks (optional, local time)</label>
+                <div id="mBlocksList" style="display:flex;flex-direction:column;gap:6px;margin-bottom:6px;"></div>
+                <button type="button" id="mAddBlockBtn" class="dc-btn-sm">+ Add Time Block</button>
+            </div>
+            <div class="dc-actions" style="justify-content:flex-end;margin-top:14px;">
+                <button type="button" id="mCancelBtn" class="dc-btn-sm">Cancel</button>
+                <button type="button" id="mSaveBtn" class="dc-btn-sm dc-btn-primary">Apply</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        var DC = {
+            pluginId: 'a4f8c1d2-6b3e-4f9a-9c12-8e7d6c5b4a3f',
+            config: null,
+            editingIndex: -1,
+            libOpts: { collections: [], playlists: [], genres: [] }
+        };
+
+        function esc(s) {
+            return String(s || '').replace(/[&<>"']/g, function (c) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            });
+        }
+
+        function refreshDatalist() {
+            var type = document.querySelector('#mSourceType').value;
+            var dl = document.querySelector('#dcSourceDatalist');
+            var arr = type === 'Collection' ? DC.libOpts.collections : (type === 'Playlist' ? DC.libOpts.playlists : []);
+            dl.innerHTML = arr.map(function (v) { return '<option value="' + esc(v) + '"></option>'; }).join('');
+        }
+
+        function renderChannels() {
+            var q = (document.querySelector('#dcSearch').value || '').toLowerCase();
+            var list = (DC.config.VirtualChannels || []);
+            document.querySelector('#dcChCount').textContent = list.length;
+
+            var html = '';
+            list.forEach(function (ch, idx) {
+                if (q && (ch.Name || '').toLowerCase().indexOf(q) === -1 && String(ch.ChannelNumber || '').indexOf(q) === -1) return;
+                var logoSrc = ch.LogoUrl ? ch.LogoUrl : ('/DirectCastTV/logo/virtual_' + encodeURIComponent(ch.Id) + '.svg');
+                var summary = ch.SourceType === 'Collection' ? ('Collection: ' + (ch.SourceName || 'Unset'))
+                    : ch.SourceType === 'Playlist' ? ('Playlist: ' + (ch.SourceName || 'Unset'))
+                    : [ch.GenreFilter, ch.KeywordFilter, ch.SortOrder === 'Chronolists' ? 'Chronolists Watch Order' : (ch.SortOrder === 'Chronological' ? 'Release Order' : (ch.SortOrder === 'DateCreatedDesc' ? 'Newest' : ''))].filter(Boolean).join(' • ') || ch.IncludeItemTypes || 'All Media';
+
+                html += '<div class="dc-ch-card">' +
+                    '<img class="dc-ch-logo" src="' + esc(logoSrc) + '" alt="logo" />' +
+                    '<div class="dc-ch-body">' +
+                    '<div class="dc-ch-title"><span>' + esc(ch.ChannelNumber) + ' — ' + esc(ch.Name) + '</span>' +
+                    '<input type="checkbox" data-toggle="' + idx + '" ' + (ch.Enabled ? 'checked' : '') + ' /></div>' +
+                    '<div class="dc-ch-meta">' + esc(summary) + '</div>' +
+                    '<div class="dc-actions">' +
+                    '<button type="button" class="dc-btn-sm" data-edit="' + idx + '">Edit</button>' +
+                    '<button type="button" class="dc-btn-sm dc-btn-danger" data-del="' + idx + '">Delete</button>' +
+                    '</div></div></div>';
+            });
+            document.querySelector('#dcChannelGrid').innerHTML = html || '<p style="opacity:0.7;">No channels match.</p>';
+
+            document.querySelectorAll('[data-toggle]').forEach(function (el) {
+                el.addEventListener('change', function () {
+                    DC.config.VirtualChannels[+el.getAttribute('data-toggle')].Enabled = el.checked;
+                });
+            });
+            document.querySelectorAll('[data-edit]').forEach(function (el) {
+                el.addEventListener('click', function () { openModal(+el.getAttribute('data-edit')); });
+            });
+            document.querySelectorAll('[data-del]').forEach(function (el) {
+                el.addEventListener('click', function () {
+                    DC.config.VirtualChannels.splice(+el.getAttribute('data-del'), 1);
+                    renderChannels();
+                });
+            });
+        }
+
+        function renderIptv() {
+            var list = DC.config.IptvSources || [];
+            var html = list.map(function (src, idx) {
+                return '<div class="dc-row" style="margin-bottom:8px;align-items:end;">' +
+                    '<div class="dc-field" style="margin:0;"><label>Name</label><input data-ip="Name" data-i="' + idx + '" value="' + esc(src.Name) + '" /></div>' +
+                    '<div class="dc-field" style="margin:0;"><label>M3U URL</label><input data-ip="M3uUrl" data-i="' + idx + '" value="' + esc(src.M3uUrl) + '" /></div>' +
+                    '<div class="dc-field" style="margin:0;"><label>XMLTV URL</label><input data-ip="XmlTvUrl" data-i="' + idx + '" value="' + esc(src.XmlTvUrl) + '" /></div>' +
+                    '<div><button type="button" class="dc-btn-sm dc-btn-danger" data-ipdel="' + idx + '">Remove</button></div>' +
+                    '</div>';
+            }).join('');
+            document.querySelector('#dcIptvList').innerHTML = html || '<p style="opacity:0.65;margin:4px 0;">No external IPTV sources configured.</p>';
+
+            document.querySelectorAll('[data-ip]').forEach(function (el) {
+                el.addEventListener('input', function () {
+                    DC.config.IptvSources[+el.getAttribute('data-i')][el.getAttribute('data-ip')] = el.value;
+                });
+            });
+            document.querySelectorAll('[data-ipdel]').forEach(function (el) {
+                el.addEventListener('click', function () {
+                    DC.config.IptvSources.splice(+el.getAttribute('data-ipdel'), 1);
+                    renderIptv();
+                });
+            });
+        }
+
+        function openModal(idx) {
+            DC.editingIndex = idx;
+            var ch = idx >= 0 ? DC.config.VirtualChannels[idx] : {
+                Id: 'ch_' + Date.now(),
+                ChannelNumber: String((DC.config.VirtualChannels.length || 0) + 64),
+                Name: 'New Channel',
+                Enabled: true,
+                SourceType: 'Auto',
+                SourceName: '',
+                IncludeItemTypes: 'Movie,Episode',
+                SortOrder: 'Shuffle',
+                GenreFilter: '',
+                KeywordFilter: '',
+                LogoColor: '#2563eb',
+                LogoUrl: ''
+            };
+            document.querySelector('#dcModalTitle').textContent = idx >= 0 ? 'Edit Channel' : 'Add Channel';
+            document.querySelector('#mNum').value = ch.ChannelNumber || '';
+            document.querySelector('#mName').value = ch.Name || '';
+            document.querySelector('#mSourceType').value = ch.SourceType || 'Auto';
+            document.querySelector('#mSourceName').value = ch.SourceName || '';
+            document.querySelector('#mTypes').value = ch.IncludeItemTypes || 'Movie,Episode';
+            document.querySelector('#mSort').value = ch.SortOrder || 'Shuffle';
+            document.querySelector('#mGenres').value = ch.GenreFilter || '';
+            document.querySelector('#mKeywords').value = ch.KeywordFilter || '';
+            document.querySelector('#mMinYear').value = ch.MinYear || '';
+            document.querySelector('#mMaxYear').value = ch.MaxYear || '';
+            document.querySelector('#mEpNum').value = ch.EpisodeNumberFilter || '';
+            document.querySelector('#mColor').value = ch.LogoColor || '#2563eb';
+            document.querySelector('#mLogo').value = ch.LogoUrl || '';
+            DC_EDIT_BLOCKS = JSON.parse(JSON.stringify(ch.ScheduleBlocks || []));
+            renderModalBlocks();
+            refreshDatalist();
+            document.querySelector('#dcModalBackdrop').style.display = 'flex';
+        }
+
+        document.querySelector('#mSourceType').addEventListener('change', refreshDatalist);
+        var DC_EDIT_BLOCKS = [];
+        function renderModalBlocks() {
+            var el = document.querySelector('#mBlocksList');
+            if (!el) return;
+            el.innerHTML = DC_EDIT_BLOCKS.map(function (b, i) {
+                return '<div style="display:grid;grid-template-columns:1.2fr 0.6fr 0.6fr 1fr 1fr auto;gap:4px;align-items:center;">' +
+                    '<input data-bk="Name" data-bi="' + i + '" value="' + esc(b.Name) + '" placeholder="Name" style="padding:5px;" />' +
+                    '<input data-bk="StartHour" data-bi="' + i + '" type="number" min="0" max="23" value="' + (b.StartHour != null ? b.StartHour : 6) + '" title="Start Hour" style="padding:5px;" />' +
+                    '<input data-bk="EndHour" data-bi="' + i + '" type="number" min="1" max="24" value="' + (b.EndHour != null ? b.EndHour : 12) + '" title="End Hour" style="padding:5px;" />' +
+                    '<input data-bk="GenreFilter" data-bi="' + i + '" value="' + esc(b.GenreFilter) + '" placeholder="Genre" style="padding:5px;" />' +
+                    '<input data-bk="KeywordFilter" data-bi="' + i + '" value="' + esc(b.KeywordFilter) + '" placeholder="Keywords" style="padding:5px;" />' +
+                    '<button type="button" class="dc-btn-sm dc-btn-danger" data-bkdel="' + i + '">×</button>' +
+                    '</div>';
+            }).join('');
+            el.querySelectorAll('[data-bk]').forEach(function (inp) {
+                inp.addEventListener('input', function () {
+                    var idx = +inp.getAttribute('data-bi');
+                    var key = inp.getAttribute('data-bk');
+                    DC_EDIT_BLOCKS[idx][key] = (key === 'StartHour' || key === 'EndHour') ? parseInt(inp.value || '0', 10) : inp.value;
+                });
+            });
+            el.querySelectorAll('[data-bkdel]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    DC_EDIT_BLOCKS.splice(+btn.getAttribute('data-bkdel'), 1);
+                    renderModalBlocks();
+                });
+            });
+        }
+        document.querySelector('#mAddBlockBtn').addEventListener('click', function () {
+            DC_EDIT_BLOCKS.push({ Name: 'Prime Time', StartHour: 18, EndHour: 22, GenreFilter: '', KeywordFilter: '' });
+            renderModalBlocks();
+        });
+
+        function refreshLiveStatus() {
+            var sum = document.querySelector('#dcLiveSummary');
+            ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('DirectCastTV/status'), dataType: 'json' }).then(function (st) {
+                var chronoKeys = Object.keys(st.chronolistsCachedCounts || {});
+                var playing = st.activeChannelName
+                    ? ('<strong>Now Playing:</strong> ' + esc(st.activeChannelNumber || '') + ' ' + esc(st.activeChannelName) +
+                       (st.activeProgramTitle ? ' — ' + esc(st.activeProgramTitle) : '') +
+                       ' | Clients: ' + (st.activeClientCount || 0) +
+                       ' | tsOffset: ' + Number(st.activeTsOffsetSec || 0).toFixed(1) + 's')
+                    : '<strong>Idle</strong> — no active stream';
+                var errTxt = st.lastError ? ('<br><span style="color:#fca5a5;">Last Error: ' + esc(st.lastError) + '</span>') : '';
+                var chronoTxt = '<br>Chronolists synced: ' + chronoKeys.length + ' universes';
+                sum.innerHTML = playing + chronoTxt + errTxt;
+
+                ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('DirectCastTV/sessions'), dataType: 'json' }).then(function (sess) {
+                    var devSel = document.querySelector('#dcRemoteDevice');
+                    devSel.innerHTML = (sess && sess.length)
+                        ? sess.map(function (s) { return '<option value="' + esc(s.sessionId) + '">' + esc(s.deviceName || s.client) + '</option>'; }).join('')
+                        : '<option value="">No active devices</option>';
+                }).catch(function () {});
+            }).catch(function () {
+                sum.textContent = 'Unable to load status.';
+            });
+
+            var chSel = document.querySelector('#dcRemoteChannel');
+            var list = (DC.config && DC.config.VirtualChannels) ? DC.config.VirtualChannels.filter(function (c) { return c.Enabled; }) : [];
+            chSel.innerHTML = list.map(function (c) {
+                return '<option value="' + esc(c.ChannelNumber) + '">' + esc(c.ChannelNumber) + ' — ' + esc(c.Name) + '</option>';
+            }).join('');
+        }
+        document.querySelector('#dcStatusRefreshBtn').addEventListener('click', refreshLiveStatus);
+        document.querySelector('#dcStopAllBtn').addEventListener('click', function () {
+            var msg = document.querySelector('#dcRemoteMsg');
+            ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('DirectCastTV/relays/stop'), dataType: 'json' }).then(function (r) {
+                msg.textContent = 'Stopped ' + (r.stopped || 0) + ' relay(s).';
+                refreshLiveStatus();
+            });
+        });
+        document.querySelector('#dcRemoteTuneBtn').addEventListener('click', function () {
+            var msg = document.querySelector('#dcRemoteMsg');
+            var sid = document.querySelector('#dcRemoteDevice').value;
+            var chNum = document.querySelector('#dcRemoteChannel').value;
+            if (!sid || !chNum) { msg.textContent = 'Pick an active device and channel.'; return; }
+            ApiClient.ajax({
+                type: 'POST',
+                url: ApiClient.getUrl('DirectCastTV/tune'),
+                contentType: 'application/json',
+                data: JSON.stringify({ sessionId: sid, channelNumber: chNum }),
+                dataType: 'json'
+            }).then(function (r) {
+                msg.textContent = 'Tuned ' + esc(r.deviceName || '') + ' to ' + esc(r.channelName || '');
+                setTimeout(refreshLiveStatus, 1000);
+            }).catch(function () {
+                msg.textContent = 'Tune failed.';
+            });
+        });
+
+        document.querySelector('#mCancelBtn').addEventListener('click', function () {
+            document.querySelector('#dcModalBackdrop').style.display = 'none';
+        });
+        document.querySelector('#mSaveBtn').addEventListener('click', function () {
+            var ch = DC.editingIndex >= 0 ? DC.config.VirtualChannels[DC.editingIndex] : { Id: 'ch_' + Date.now(), Enabled: true, RandomSeed: Math.floor(Math.random() * 10000) };
+            ch.ChannelNumber = document.querySelector('#mNum').value.trim();
+            ch.Name = document.querySelector('#mName').value.trim();
+            ch.SourceType = document.querySelector('#mSourceType').value;
+            ch.SourceName = document.querySelector('#mSourceName').value.trim();
+            ch.IncludeItemTypes = document.querySelector('#mTypes').value;
+            ch.SortOrder = document.querySelector('#mSort').value;
+            ch.ShuffleDeterministic = ch.SortOrder === 'Shuffle';
+            ch.GenreFilter = document.querySelector('#mGenres').value.trim();
+            ch.KeywordFilter = document.querySelector('#mKeywords').value.trim();
+            ch.MinYear = document.querySelector('#mMinYear').value ? parseInt(document.querySelector('#mMinYear').value, 10) : null;
+            ch.MaxYear = document.querySelector('#mMaxYear').value ? parseInt(document.querySelector('#mMaxYear').value, 10) : null;
+            ch.EpisodeNumberFilter = document.querySelector('#mEpNum').value ? parseInt(document.querySelector('#mEpNum').value, 10) : null;
+            ch.LogoColor = document.querySelector('#mColor').value || '#2563eb';
+            ch.LogoUrl = document.querySelector('#mLogo').value.trim();
+            ch.ScheduleBlocks = DC_EDIT_BLOCKS;
+
+            if (DC.editingIndex < 0) DC.config.VirtualChannels.push(ch);
+            document.querySelector('#dcModalBackdrop').style.display = 'none';
+            renderChannels();
+        });
+
+        document.querySelector('#dcAddBtn').addEventListener('click', function () { openModal(-1); });
+        document.querySelector('#dcSearch').addEventListener('input', renderChannels);
+        document.querySelector('#dcAddIptvBtn').addEventListener('click', function () {
+            DC.config.IptvSources = DC.config.IptvSources || [];
+            DC.config.IptvSources.push({ Id: 'src_' + Date.now(), Name: 'New IPTV', Enabled: true, M3uUrl: '', XmlTvUrl: '', UseRelayProxy: true });
+            renderIptv();
+        });
+
+        
+        document.querySelector('#dcAddSamsungBtn').addEventListener('click', function () {
+            DC.config.IptvSources = DC.config.IptvSources || [];
+            DC.config.IptvSources.push({
+                Id: 'samsung_tvplus',
+                Name: 'Samsung TV Plus (US)',
+                Enabled: true,
+                M3uUrl: 'http://192.168.1.182:8182/playlist.m3u8?regions=us&start_chno=100',
+                XmlTvUrl: 'http://192.168.1.182:8182/epg.xml?regions=us',
+                ChannelNumberOffset: 0,
+                UseRelayProxy: false
+            });
+            renderIptv();
+        });
+
+        
+        function syncAiConfigFromUi() {
+            DC.config.AiEnabled = document.querySelector('#AiEnabled').checked;
+            DC.config.AiProvider = document.querySelector('#AiProvider').value;
+            DC.config.AiEndpointUrl = document.querySelector('#AiEndpointUrl').value.trim();
+            DC.config.AiModel = document.querySelector('#AiModel').value.trim();
+            DC.config.AiApiKey = document.querySelector('#AiApiKey').value.trim();
+            DC.config.HaWebhookEnabled = document.querySelector('#HaWebhookEnabled').checked;
+            DC.config.HaWebhookUrl = document.querySelector('#HaWebhookUrl').value.trim();
+            DC.config.SubwaveEnabled = document.querySelector('#SubwaveEnabled').checked;
+            DC.config.SubwaveBaseUrl = document.querySelector('#SubwaveBaseUrl').value.trim();
+            DC.config.SubwaveChannelNumber = document.querySelector('#SubwaveChannelNumber').value.trim() || '350';
+            DC.config.SubwaveChannelName = document.querySelector('#SubwaveChannelName').value.trim() || 'SUB/WAVE Radio';
+            DC.config.FreshRssEnabled = document.querySelector('#FreshRssEnabled').checked;
+            DC.config.FreshRssBaseUrl = document.querySelector('#FreshRssBaseUrl').value.trim();
+            DC.config.FreshRssUser = document.querySelector('#FreshRssUser').value.trim();
+            DC.config.FreshRssApiPassword = document.querySelector('#FreshRssApiPassword').value.trim();
+            DC.config.FreshRssChannelNumber = document.querySelector('#FreshRssChannelNumber').value.trim() || '351';
+            DC.config.PwsEnabled = document.querySelector('#PwsEnabled').checked;
+            DC.config.PwsFeedUrl = document.querySelector('#PwsFeedUrl').value.trim();
+            DC.config.PwsStationName = document.querySelector('#PwsStationName').value.trim() || 'Local Weather';
+            DC.config.PwsChannelNumber = document.querySelector('#PwsChannelNumber').value.trim() || '352';
+        }
+
+        function showAiError(statusEl, err) {
+            if (err && err.json) {
+                err.json().then(function (j) {
+                    statusEl.textContent = 'Error: ' + (j.error || j.Message || JSON.stringify(j));
+                }).catch(function () {
+                    statusEl.textContent = 'Error HTTP ' + (err.status || '') + ': ' + (err.statusText || err);
+                });
+            } else {
+                statusEl.textContent = 'Error: ' + (err && err.message ? err.message : String(err));
+            }
+        }
+
+        document.querySelector('#dcAiTestBtn').addEventListener('click', function () {
+            var status = document.querySelector('#dcAiStatus');
+            status.textContent = 'Testing AI endpoint...';
+            syncAiConfigFromUi();
+
+            ApiClient.updatePluginConfiguration(DC.pluginId, DC.config).then(function () {
+                return ApiClient.ajax({
+                    type: 'POST',
+                    url: ApiClient.getUrl('DirectCastTV/ai-test'),
+                    dataType: 'json'
+                });
+            }).then(function (res) {
+                var modelsTxt = (res.AvailableModels && res.AvailableModels.length)
+                    ? ' | Models found: ' + res.AvailableModels.slice(0, 10).join(', ')
+                    : '';
+                status.textContent = (res.Ok ? 'OK: ' : 'FAILED: ') + res.Message + modelsTxt;
+            }).catch(function (err) {
+                showAiError(status, err);
+            });
+        });
+
+        document.querySelector('#dcAiGenBtn').addEventListener('click', function () {
+            var status = document.querySelector('#dcAiStatus');
+            var prompt = document.querySelector('#AiPrompt').value.trim();
+            if (!prompt) { status.textContent = 'Enter a channel description first.'; return; }
+            status.textContent = 'Saving AI settings & generating channel...';
+            DC.config.AiEnabled = document.querySelector('#AiEnabled').checked;
+            DC.config.AiProvider = document.querySelector('#AiProvider').value;
+            DC.config.AiEndpointUrl = document.querySelector('#AiEndpointUrl').value.trim();
+            DC.config.AiModel = document.querySelector('#AiModel').value.trim();
+            DC.config.AiApiKey = document.querySelector('#AiApiKey').value.trim();
+            DC.config.HaWebhookEnabled = document.querySelector('#HaWebhookEnabled').checked;
+            DC.config.HaWebhookUrl = document.querySelector('#HaWebhookUrl').value.trim();
+            DC.config.SubwaveEnabled = document.querySelector('#SubwaveEnabled').checked;
+            DC.config.SubwaveBaseUrl = document.querySelector('#SubwaveBaseUrl').value.trim();
+            DC.config.SubwaveChannelNumber = document.querySelector('#SubwaveChannelNumber').value.trim() || '350';
+            DC.config.SubwaveChannelName = document.querySelector('#SubwaveChannelName').value.trim() || 'SUB/WAVE Radio';
+            DC.config.FreshRssEnabled = document.querySelector('#FreshRssEnabled').checked;
+            DC.config.FreshRssBaseUrl = document.querySelector('#FreshRssBaseUrl').value.trim();
+            DC.config.FreshRssUser = document.querySelector('#FreshRssUser').value.trim();
+            DC.config.FreshRssApiPassword = document.querySelector('#FreshRssApiPassword').value.trim();
+            DC.config.FreshRssChannelNumber = document.querySelector('#FreshRssChannelNumber').value.trim() || '351';
+            DC.config.PwsEnabled = document.querySelector('#PwsEnabled').checked;
+            DC.config.PwsFeedUrl = document.querySelector('#PwsFeedUrl').value.trim();
+            DC.config.PwsStationName = document.querySelector('#PwsStationName').value.trim() || 'Local Weather';
+            DC.config.PwsChannelNumber = document.querySelector('#PwsChannelNumber').value.trim() || '352';
+
+            ApiClient.updatePluginConfiguration(DC.pluginId, DC.config).then(function () {
+                var nextNum = String((DC.config.VirtualChannels || []).length + 100);
+                return ApiClient.ajax({
+                    type: 'POST',
+                    url: ApiClient.getUrl('DirectCastTV/ai-channel'),
+                    data: JSON.stringify({ Prompt: prompt, ChannelNumber: nextNum }),
+                    contentType: 'application/json',
+                    dataType: 'json'
+                });
+            }).then(function (ch) {
+                DC.config.VirtualChannels.push(ch);
+                renderChannels();
+                status.textContent = 'Added AI channel: ' + ch.ChannelNumber + ' — ' + ch.Name + '. Click "Save & Refresh Native Live TV Guide" to publish.';
+            }).catch(function (err) {
+                showAiError(status, err);
+                console.error(err);
+            });
+        });
+
+        
+        
+        document.querySelector('#dcAddExpandedBtn').addEventListener('click', function () {
+            var btn = this;
+            btn.disabled = true;
+            btn.textContent = 'Adding...';
+            ApiClient.ajax({
+                type: 'POST',
+                url: ApiClient.getUrl('DirectCastTV/add-expanded-presets'),
+                dataType: 'json'
+            }).then(function (res) {
+                btn.disabled = false;
+                btn.textContent = '+ Add 40 Library Channels';
+                Dashboard.alert('Added ' + (res.added || 0) + ' of ' + (res.totalPresets || 40) + ' expanded library channels. Click Refresh EPG to load them into Live TV.');
+                ApiClient.getPluginConfiguration(DC.pluginId).then(function (cfg) {
+                    DC.config = cfg;
+                    renderChannels();
+                });
+            }).catch(function () {
+                btn.disabled = false;
+                btn.textContent = '+ Add 40 Library Channels';
+                Dashboard.alert('Failed to add expanded library channels.');
+            });
+        });
+
+        document.querySelector('#dcGenTopGenresBtn').addEventListener('click', function () {
+            var btn = this;
+            btn.disabled = true;
+            btn.textContent = 'Generating...';
+            ApiClient.ajax({
+                type: 'POST',
+                url: ApiClient.getUrl('DirectCastTV/generate-genre-channels?limit=10'),
+                dataType: 'json'
+            }).then(function (res) {
+                btn.disabled = false;
+                btn.textContent = '+ Top 10 MV/Music & Audiobook';
+                Dashboard.alert('Added ' + (res.added || 0) + ' new channels (top 10 Music Video + top 10 Music genres + Audiobook). Click Refresh EPG to load them into Live TV.');
+                ApiClient.getPluginConfiguration(DC.pluginId).then(function (cfg) {
+                    DC.config = cfg;
+                    renderChannels();
+                });
+            }).catch(function () {
+                btn.disabled = false;
+                btn.textContent = '+ Top 10 MV/Music & Audiobook';
+                Dashboard.alert('Failed to generate genre channels. Check Jellyfin logs.');
+            });
+        });
+
+        document.querySelector('#dcSyncChronoBtn').addEventListener('click', function () {
+            var st = document.querySelector('#dcRefreshStatus');
+            if (st) st.textContent = 'Syncing exact watch order from chronolists.com...';
+            ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('DirectCastTV/chronolists-sync'), dataType: 'json' }).then(function (res) {
+                var total = Object.keys(res.synced || {}).length;
+                if (st) st.textContent = 'Synced ' + total + ' Chronolists watch orders from chronolists.com!';
+            }).catch(function () {
+                if (st) st.textContent = 'Chronolists sync failed. Check server logs.';
+            });
+        });
+
+        document.querySelector('#dcAddChronoBtn').addEventListener('click', function () {
+            ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('DirectCastTV/chronolists-presets'), dataType: 'json' }).then(function (list) {
+                DC.config.VirtualChannels = DC.config.VirtualChannels || [];
+                var existing = {};
+                DC.config.VirtualChannels.forEach(function (c) { existing[c.Id] = true; });
+                list.forEach(function (c) {
+                    if (!existing[c.Id]) DC.config.VirtualChannels.push(c);
+                });
+                renderChannels();
+            });
+        });
+
+        document.querySelector('#dcLoadPresetsBtn').addEventListener('click', function () {
+            ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('DirectCastTV/presets'), dataType: 'json' }).then(function (presets) {
+                DC.config.VirtualChannels = presets;
+                renderChannels();
+            });
+        });
+
+        document.querySelector('#DirectCastTVConfigPage').addEventListener('pageshow', function () {
+            Dashboard.showLoadingMsg();
+            Promise.all([
+                ApiClient.getPluginConfiguration(DC.pluginId),
+                ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('DirectCastTV/library-options'), dataType: 'json' }).catch(function () { return { collections: [], playlists: [], genres: [] }; })
+            ]).then(function (res) {
+                DC.config = res[0];
+                DC.libOpts = res[1] || { collections: [], playlists: [], genres: [] };
+                document.querySelector('#dcGenreDatalist').innerHTML = (DC.libOpts.genres || []).map(function (g) { return '<option value="' + esc(g) + '"></option>'; }).join('');
+                document.querySelector('#ServerBaseUrl').value = DC.config.ServerBaseUrl || 'http://127.0.0.1:8096';
+                document.querySelector('#FfmpegPath').value = DC.config.FfmpegPath || '/usr/lib/jellyfin-ffmpeg/ffmpeg';
+                document.querySelector('#ZeroTranscodeMode').checked = DC.config.ZeroTranscodeMode !== false;
+                document.querySelector('#EnableStreamMultiplexing').checked = DC.config.EnableStreamMultiplexing !== false;
+                document.querySelector('#SingleActiveChannelOnly').checked = DC.config.SingleActiveChannelOnly !== false;
+                document.querySelector('#PerDeviceChannelLock').checked = !!DC.config.PerDeviceChannelLock;
+                document.querySelector('#NormalizeMixedCodecsWithQsv').checked = DC.config.NormalizeMixedCodecsWithQsv !== false;
+                document.querySelector('#NormalizeWidth').value = DC.config.NormalizeWidth || 1280;
+                document.querySelector('#NormalizeHeight').value = DC.config.NormalizeHeight || 720;
+                document.querySelector('#NormalizeVideoBitrateKbps').value = DC.config.NormalizeVideoBitrateKbps || 4500;
+                document.querySelector('#AiEnabled').checked = !!DC.config.AiEnabled;
+                document.querySelector('#AiProvider').value = DC.config.AiProvider || 'Ollama';
+                document.querySelector('#AiEndpointUrl').value = DC.config.AiEndpointUrl || 'http://127.0.0.1:11434';
+                document.querySelector('#AiModel').value = DC.config.AiModel || 'llama3.2';
+                document.querySelector('#AiApiKey').value = DC.config.AiApiKey || '';
+                document.querySelector('#HaWebhookEnabled').checked = !!DC.config.HaWebhookEnabled;
+                document.querySelector('#HaWebhookUrl').value = DC.config.HaWebhookUrl || '';
+                document.querySelector('#SubwaveEnabled').checked = !!DC.config.SubwaveEnabled;
+                document.querySelector('#SubwaveBaseUrl').value = DC.config.SubwaveBaseUrl || '';
+                document.querySelector('#SubwaveChannelNumber').value = DC.config.SubwaveChannelNumber || '350';
+                document.querySelector('#SubwaveChannelName').value = DC.config.SubwaveChannelName || 'SUB/WAVE Radio';
+                document.querySelector('#FreshRssEnabled').checked = !!DC.config.FreshRssEnabled;
+                document.querySelector('#FreshRssBaseUrl').value = DC.config.FreshRssBaseUrl || '';
+                document.querySelector('#FreshRssUser').value = DC.config.FreshRssUser || '';
+                document.querySelector('#FreshRssApiPassword').value = DC.config.FreshRssApiPassword || '';
+                document.querySelector('#FreshRssChannelNumber').value = DC.config.FreshRssChannelNumber || '351';
+                document.querySelector('#PwsEnabled').checked = !!DC.config.PwsEnabled;
+                document.querySelector('#PwsFeedUrl').value = DC.config.PwsFeedUrl || '';
+                document.querySelector('#PwsStationName').value = DC.config.PwsStationName || 'Local Weather';
+                document.querySelector('#PwsChannelNumber').value = DC.config.PwsChannelNumber || '352';
+                renderChannels();
+                renderIptv();
+                refreshLiveStatus();
+                Dashboard.hideLoadingMsg();
+            });
+        });
+
+        document.querySelector('#dcRefreshNowBtn').addEventListener('click', function () {
+            var st = document.querySelector('#dcRefreshStatus');
+            st.textContent = 'Refreshing IPTV/EPG cache & Jellyfin Live TV Guide...';
+            ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('DirectCastTV/refresh') }).then(function () {
+                st.textContent = 'Refresh triggered! Guide & items are updating.';
+            }).catch(function () {
+                st.textContent = 'Refresh failed. Check server logs.';
+            });
+        });
+
+        document.querySelector('#dcSaveAllBtn').addEventListener('click', function () {
+            Dashboard.showLoadingMsg();
+            DC.config.ServerBaseUrl = document.querySelector('#ServerBaseUrl').value.trim();
+            DC.config.FfmpegPath = document.querySelector('#FfmpegPath').value.trim();
+            DC.config.ZeroTranscodeMode = document.querySelector('#ZeroTranscodeMode').checked;
+            DC.config.EnableStreamMultiplexing = document.querySelector('#EnableStreamMultiplexing').checked;
+            DC.config.SingleActiveChannelOnly = document.querySelector('#SingleActiveChannelOnly').checked;
+            DC.config.PerDeviceChannelLock = document.querySelector('#PerDeviceChannelLock').checked;
+            DC.config.NormalizeMixedCodecsWithQsv = document.querySelector('#NormalizeMixedCodecsWithQsv').checked;
+            DC.config.NormalizeWidth = parseInt(document.querySelector('#NormalizeWidth').value || '1280', 10);
+            DC.config.NormalizeHeight = parseInt(document.querySelector('#NormalizeHeight').value || '720', 10);
+            DC.config.NormalizeVideoBitrateKbps = parseInt(document.querySelector('#NormalizeVideoBitrateKbps').value || '4500', 10);
+            DC.config.AiEnabled = document.querySelector('#AiEnabled').checked;
+            DC.config.AiProvider = document.querySelector('#AiProvider').value;
+            DC.config.AiEndpointUrl = document.querySelector('#AiEndpointUrl').value.trim();
+            DC.config.AiModel = document.querySelector('#AiModel').value.trim();
+            DC.config.AiApiKey = document.querySelector('#AiApiKey').value.trim();
+            DC.config.HaWebhookEnabled = document.querySelector('#HaWebhookEnabled').checked;
+            DC.config.HaWebhookUrl = document.querySelector('#HaWebhookUrl').value.trim();
+            DC.config.SubwaveEnabled = document.querySelector('#SubwaveEnabled').checked;
+            DC.config.SubwaveBaseUrl = document.querySelector('#SubwaveBaseUrl').value.trim();
+            DC.config.SubwaveChannelNumber = document.querySelector('#SubwaveChannelNumber').value.trim() || '350';
+            DC.config.SubwaveChannelName = document.querySelector('#SubwaveChannelName').value.trim() || 'SUB/WAVE Radio';
+            DC.config.FreshRssEnabled = document.querySelector('#FreshRssEnabled').checked;
+            DC.config.FreshRssBaseUrl = document.querySelector('#FreshRssBaseUrl').value.trim();
+            DC.config.FreshRssUser = document.querySelector('#FreshRssUser').value.trim();
+            DC.config.FreshRssApiPassword = document.querySelector('#FreshRssApiPassword').value.trim();
+            DC.config.FreshRssChannelNumber = document.querySelector('#FreshRssChannelNumber').value.trim() || '351';
+            DC.config.PwsEnabled = document.querySelector('#PwsEnabled').checked;
+            DC.config.PwsFeedUrl = document.querySelector('#PwsFeedUrl').value.trim();
+            DC.config.PwsStationName = document.querySelector('#PwsStationName').value.trim() || 'Local Weather';
+            DC.config.PwsChannelNumber = document.querySelector('#PwsChannelNumber').value.trim() || '352';
+
+            ApiClient.updatePluginConfiguration(DC.pluginId, DC.config).then(function (result) {
+                ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('DirectCastTV/refresh') }).finally(function () {
+                    Dashboard.processPluginConfigurationUpdateResult(result);
+                });
+            });
+        });
+    </script>
+</div>
+</body>
+</html>

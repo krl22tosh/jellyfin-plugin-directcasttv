@@ -1,0 +1,480 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Xml.Linq;
+using Jellyfin.Plugin.DirectCastTV.Models;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.DirectCastTV.Services;
+
+public class SubwaveService
+{
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly ILogger<SubwaveService> _logger;
+    private SubwaveNowPlaying? _cached;
+    private DateTime _cachedUtc = DateTime.MinValue;
+    private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(10);
+
+    public SubwaveService(IHttpClientFactory httpClientFactory, ILogger<SubwaveService> logger)
+    {
+        _httpClientFactory = httpClientFactory;
+        _logger = logger;
+    }
+
+    public string? GetStreamUrl()
+    {
+        var baseUrl = (Plugin.Instance?.Configuration.SubwaveBaseUrl ?? string.Empty).Trim().TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(baseUrl))
+        {
+            return null;
+        }
+        return baseUrl.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase)
+            || baseUrl.EndsWith(".aac", StringComparison.OrdinalIgnoreCase)
+            || baseUrl.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase)
+            ? baseUrl
+            : $"{baseUrl}/stream.mp3";
+    }
+
+    public async Task<SubwaveNowPlaying?> GetNowPlayingAsync(CancellationToken ct = default)
+    {
+        var cfg = Plugin.Instance?.Configuration;
+        var baseUrl = (cfg?.SubwaveBaseUrl ?? string.Empty).Trim().TrimEnd('/');
+        if (cfg?.SubwaveEnabled != true || string.IsNullOrWhiteSpace(baseUrl))
+        {
+            return null;
+        }
+
+        if (_cached != null && DateTime.UtcNow - _cachedUtc < CacheTtl)
+        {
+            return _cached;
+        }
+
+        try
+        {
+            var client = _httpClientFactory.CreateClient("DirectCastTV_Ext");
+            using var resp = await client.GetAsync($"{baseUrl}/api/now-playing", ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return _cached;
+            }
+
+            await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+            var root = doc.RootElement;
+            var track = root.TryGetProperty("track", out var tEl) && tEl.ValueKind == JsonValueKind.Object ? tEl : root;
+
+            static string? Str(JsonElement el, params string[] names)
+            {
+                foreach (var n in names)
+                {
+                    if (el.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String)
+                    {
+                        var s = v.GetString();
+                        if (!string.IsNullOrWhiteSpace(s)) return s;
+                    }
+                }
+                return null;
+            }
+
+            var id = Str(track, "subsonicId", "songId", "id");
+            var cover = Str(track, "coverUrl", "cover");
+            if (string.IsNullOrWhiteSpace(cover) && !string.IsNullOrWhiteSpace(id))
+            {
+                cover = $"{baseUrl}/api/cover/{Uri.EscapeDataString(id)}";
+            }
+
+            _cached = new SubwaveNowPlaying
+            {
+                Title = Str(track, "title", "name") ?? cfg.SubwaveChannelName,
+                Artist = Str(track, "artist") ?? string.Empty,
+                Album = Str(track, "album") ?? string.Empty,
+                Genre = Str(track, "genre") ?? "Radio",
+                DjName = Str(root, "dj", "djName") ?? string.Empty,
+                ShowName = Str(root, "show", "showName") ?? string.Empty,
+                CoverUrl = cover
+            };
+            _cachedUtc = DateTime.UtcNow;
+            return _cached;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "DirectCastTV: SUB/WAVE now-playing poll failed");
+            return _cached;
+        }
+    }
+}
+
+public class FreshRssService
+{
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly ILogger<FreshRssService> _logger;
+    private List<FreshRssItem> _cached = new();
+    private DateTime _cachedUtc = DateTime.MinValue;
+    private string? _authToken;
+    private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
+
+    public FreshRssService(IHttpClientFactory httpClientFactory, ILogger<FreshRssService> logger)
+    {
+        _httpClientFactory = httpClientFactory;
+        _logger = logger;
+    }
+
+    public async Task<IReadOnlyList<FreshRssItem>> GetHeadlinesAsync(CancellationToken ct = default)
+    {
+        var cfg = Plugin.Instance?.Configuration;
+        var baseUrl = (cfg?.FreshRssBaseUrl ?? string.Empty).Trim().TrimEnd('/');
+        if (cfg?.FreshRssEnabled != true || string.IsNullOrWhiteSpace(baseUrl))
+        {
+            return Array.Empty<FreshRssItem>();
+        }
+
+        if (_cached.Count > 0 && DateTime.UtcNow - _cachedUtc < CacheTtl)
+        {
+            return _cached;
+        }
+
+        try
+        {
+            var client = _httpClientFactory.CreateClient("DirectCastTV_Ext");
+            if (!string.IsNullOrWhiteSpace(cfg.FreshRssUser) && !string.IsNullOrWhiteSpace(cfg.FreshRssApiPassword))
+            {
+                var items = await FetchGoogleReaderApiAsync(client, baseUrl, cfg.FreshRssUser, cfg.FreshRssApiPassword, ct).ConfigureAwait(false);
+                if (items.Count > 0)
+                {
+                    _cached = items;
+                    _cachedUtc = DateTime.UtcNow;
+                    return _cached;
+                }
+            }
+
+            var xmlItems = await FetchRssXmlAsync(client, baseUrl, ct).ConfigureAwait(false);
+            if (xmlItems.Count > 0)
+            {
+                _cached = xmlItems;
+                _cachedUtc = DateTime.UtcNow;
+            }
+            return _cached;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "DirectCastTV: FreshRSS poll failed");
+            return _cached;
+        }
+    }
+
+    private async Task<List<FreshRssItem>> FetchGoogleReaderApiAsync(
+        HttpClient client,
+        string baseUrl,
+        string user,
+        string apiPassword,
+        CancellationToken ct)
+    {
+        var list = new List<FreshRssItem>();
+        if (string.IsNullOrWhiteSpace(_authToken))
+        {
+            var loginUrl = $"{baseUrl}/api/greader.php/accounts/ClientLogin?Email={Uri.EscapeDataString(user)}&Passwd={Uri.EscapeDataString(apiPassword)}";
+            using var loginResp = await client.GetAsync(loginUrl, ct).ConfigureAwait(false);
+            if (!loginResp.IsSuccessStatusCode)
+            {
+                return list;
+            }
+            var body = await loginResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            foreach (var line in body.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (line.StartsWith("Auth=", StringComparison.OrdinalIgnoreCase))
+                {
+                    _authToken = line[5..].Trim();
+                    break;
+                }
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(_authToken))
+        {
+            return list;
+        }
+
+        using var req = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/api/greader.php/reader/api/0/stream/contents/reading-list?output=json&n=20");
+        req.Headers.TryAddWithoutValidation("Authorization", $"GoogleLogin auth={_authToken}");
+        using var resp = await client.SendAsync(req, ct).ConfigureAwait(false);
+        if (resp.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            _authToken = null;
+            return list;
+        }
+        if (!resp.IsSuccessStatusCode)
+        {
+            return list;
+        }
+
+        await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+        if (doc.RootElement.TryGetProperty("items", out var itemsEl) && itemsEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in itemsEl.EnumerateArray())
+            {
+                var title = item.TryGetProperty("title", out var t) ? t.GetString() ?? "" : "";
+                var src = item.TryGetProperty("origin", out var o) && o.TryGetProperty("title", out var ot) ? ot.GetString() ?? "" : "";
+                var summary = item.TryGetProperty("summary", out var s) && s.TryGetProperty("content", out var sc) ? StripHtml(sc.GetString() ?? "") : "";
+                var pub = item.TryGetProperty("published", out var p) && p.TryGetInt64(out var unix)
+                    ? DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime
+                    : DateTime.UtcNow;
+
+                if (!string.IsNullOrWhiteSpace(title))
+                {
+                    list.Add(new FreshRssItem
+                    {
+                        Title = title.Trim(),
+                        Source = src.Trim(),
+                        Summary = summary.Length > 260 ? summary[..257] + "..." : summary,
+                        PublishedUtc = pub
+                    });
+                }
+            }
+        }
+        return list;
+    }
+
+    private static async Task<List<FreshRssItem>> FetchRssXmlAsync(HttpClient client, string url, CancellationToken ct)
+    {
+        var list = new List<FreshRssItem>();
+        using var resp = await client.GetAsync(url, ct).ConfigureAwait(false);
+        if (!resp.IsSuccessStatusCode)
+        {
+            return list;
+        }
+
+        var xml = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        var doc = XDocument.Parse(xml);
+        foreach (var item in doc.Descendants().Where(e => e.Name.LocalName is "item" or "entry").Take(20))
+        {
+            var title = item.Elements().FirstOrDefault(e => e.Name.LocalName == "title")?.Value?.Trim();
+            var desc = item.Elements().FirstOrDefault(e => e.Name.LocalName is "description" or "summary" or "content")?.Value ?? "";
+            var src = item.Elements().FirstOrDefault(e => e.Name.LocalName == "source")?.Value?.Trim() ?? "FreshRSS";
+            var clean = StripHtml(desc);
+            if (!string.IsNullOrWhiteSpace(title))
+            {
+                list.Add(new FreshRssItem
+                {
+                    Title = title,
+                    Source = src,
+                    Summary = clean.Length > 260 ? clean[..257] + "..." : clean,
+                    PublishedUtc = DateTime.UtcNow
+                });
+            }
+        }
+        return list;
+    }
+
+    private static string StripHtml(string html)
+    {
+        if (string.IsNullOrWhiteSpace(html)) return string.Empty;
+        var text = Regex.Replace(html, "<[^>]+>", " ");
+        text = System.Net.WebUtility.HtmlDecode(text);
+        return Regex.Replace(text, @"\s+", " ").Trim();
+    }
+}
+
+public class PwsWeatherService
+{
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly ILogger<PwsWeatherService> _logger;
+    private PwsReading? _cached;
+    private DateTime _cachedUtc = DateTime.MinValue;
+    private List<string> _extremeCached = new();
+    private DateTime _extremeCachedUtc = DateTime.MinValue;
+    private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan ExtremeCacheTtl = TimeSpan.FromMinutes(10);
+
+    public PwsWeatherService(IHttpClientFactory httpClientFactory, ILogger<PwsWeatherService> logger)
+    {
+        _httpClientFactory = httpClientFactory;
+        _logger = logger;
+    }
+
+    public async Task<PwsReading?> GetReadingAsync(CancellationToken ct = default)
+    {
+        var cfg = Plugin.Instance?.Configuration;
+        var url = (cfg?.PwsFeedUrl ?? string.Empty).Trim();
+        if (cfg?.PwsEnabled != true || string.IsNullOrWhiteSpace(url))
+        {
+            return null;
+        }
+
+        if (_cached != null && DateTime.UtcNow - _cachedUtc < CacheTtl)
+        {
+            return _cached;
+        }
+
+        try
+        {
+            var client = _httpClientFactory.CreateClient("DirectCastTV_Ext");
+            using var resp = await client.GetAsync(url, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return _cached;
+            }
+
+            await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+            var root = doc.RootElement;
+            var reading = new PwsReading
+            {
+                StationName = string.IsNullOrWhiteSpace(cfg.PwsStationName) ? "Local Weather" : cfg.PwsStationName,
+                ObservedUtc = DateTime.UtcNow
+            };
+
+            // Weather Underground PWS JSON format
+            if (root.TryGetProperty("observations", out var obsArr) && obsArr.ValueKind == JsonValueKind.Array && obsArr.GetArrayLength() > 0)
+            {
+                var o = obsArr[0];
+                if (o.TryGetProperty("neighborhood", out var nb) && nb.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(nb.GetString()))
+                {
+                    reading.StationName = nb.GetString()!;
+                }
+                if (o.TryGetProperty("humidity", out var hum))
+                {
+                    reading.Humidity = $"{hum}%";
+                }
+                var units = o.TryGetProperty("imperial", out var imp) ? imp : (o.TryGetProperty("metric", out var met) ? met : o);
+                var tempUnit = o.TryGetProperty("imperial", out _) ? "F" : "C";
+                var speedUnit = o.TryGetProperty("imperial", out _) ? "mph" : "km/h";
+                var pressUnit = o.TryGetProperty("imperial", out _) ? "inHg" : "hPa";
+                var rainUnit = o.TryGetProperty("imperial", out _) ? "in" : "mm";
+
+                if (units.TryGetProperty("temp", out var t)) reading.Temperature = $"{t} {tempUnit}";
+                if (units.TryGetProperty("windSpeed", out var w)) reading.Wind = $"{w} {speedUnit}";
+                if (units.TryGetProperty("pressure", out var p)) reading.Pressure = $"{p} {pressUnit}";
+                if (units.TryGetProperty("precipTotal", out var r)) reading.Precip = $"{r} {rainUnit}";
+                reading.Condition = "Personal Weather Station";
+            }
+            // Open-Meteo current weather format
+            else if (root.TryGetProperty("current", out var cur) && cur.ValueKind == JsonValueKind.Object)
+            {
+                if (cur.TryGetProperty("temperature_2m", out var t)) reading.Temperature = $"{t} F";
+                if (cur.TryGetProperty("relative_humidity_2m", out var h)) reading.Humidity = $"{h}%";
+                if (cur.TryGetProperty("wind_speed_10m", out var w)) reading.Wind = $"{w} mph";
+                if (cur.TryGetProperty("pressure_msl", out var p)) reading.Pressure = $"{p} hPa";
+                if (cur.TryGetProperty("precipitation", out var r)) reading.Precip = $"{r} in";
+                reading.Condition = "Live Forecast";
+            }
+            // Ambient Weather array format
+            else if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 0 && root[0].ValueKind == JsonValueKind.Object)
+            {
+                var a = root[0].TryGetProperty("lastData", out var ld) ? ld : root[0];
+                if (a.TryGetProperty("tempf", out var tf)) reading.Temperature = $"{tf} F";
+                if (a.TryGetProperty("humidity", out var h)) reading.Humidity = $"{h}%";
+                if (a.TryGetProperty("windspeedmph", out var w)) reading.Wind = $"{w} mph";
+                if (a.TryGetProperty("baromrelin", out var p)) reading.Pressure = $"{p} inHg";
+                if (a.TryGetProperty("dailyrainin", out var r)) reading.Precip = $"{r} in";
+                reading.Condition = "Ambient Weather Station";
+            }
+            // Generic flat JSON
+            else if (root.ValueKind == JsonValueKind.Object)
+            {
+                if (TryGetNumberOrStr(root, out var t, "temp", "tempf", "temperature")) reading.Temperature = t;
+                if (TryGetNumberOrStr(root, out var h, "humidity", "rh")) reading.Humidity = h.EndsWith("%", StringComparison.Ordinal) ? h : $"{h}%";
+                if (TryGetNumberOrStr(root, out var w, "wind", "windSpeed", "windspeedmph")) reading.Wind = w;
+                if (TryGetNumberOrStr(root, out var p, "pressure", "baromrelin", "barometer")) reading.Pressure = p;
+                if (TryGetNumberOrStr(root, out var r, "precip", "rain", "dailyrainin")) reading.Precip = r;
+                if (TryGetNumberOrStr(root, out var c, "condition", "weather", "summary")) reading.Condition = c;
+            }
+
+            reading.ExtremeEvents = await GetExtremeWeatherEventsAsync(ct).ConfigureAwait(false);
+            _cached = reading;
+            _cachedUtc = DateTime.UtcNow;
+            return _cached;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "DirectCastTV: PWS poll failed");
+            if (_cached != null) return _cached;
+            var fallbackEvents = await GetExtremeWeatherEventsAsync(ct).ConfigureAwait(false);
+            return fallbackEvents.Count > 0 ? new PwsReading { StationName = cfg.PwsStationName, ExtremeEvents = fallbackEvents } : null;
+        }
+    }
+
+
+    public async Task<List<string>> GetExtremeWeatherEventsAsync(CancellationToken ct = default)
+    {
+        if (_extremeCached.Count > 0 && DateTime.UtcNow - _extremeCachedUtc < ExtremeCacheTtl)
+        {
+            return _extremeCached;
+        }
+
+        try
+        {
+            var client = _httpClientFactory.CreateClient("DirectCastTV_Ext");
+            using var req = new HttpRequestMessage(HttpMethod.Get, "https://api.weather.gov/alerts/active?severity=Extreme,Severe");
+            var ua = Plugin.Instance?.Configuration.UserAgent;
+            req.Headers.TryAddWithoutValidation("User-Agent", string.IsNullOrWhiteSpace(ua) ? "DirectCastTV (Jellyfin)" : ua);
+            req.Headers.TryAddWithoutValidation("Accept", "application/geo+json");
+
+            using var resp = await client.SendAsync(req, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return _extremeCached;
+            }
+
+            await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+            var list = new List<string>();
+            if (doc.RootElement.TryGetProperty("features", out var features) && features.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var feat in features.EnumerateArray())
+                {
+                    if (!feat.TryGetProperty("properties", out var props) || props.ValueKind != JsonValueKind.Object) continue;
+                    var ev = props.TryGetProperty("event", out var evEl) ? evEl.GetString() : null;
+                    var area = props.TryGetProperty("areaDesc", out var aEl) ? aEl.GetString() : null;
+                    if (!string.IsNullOrWhiteSpace(ev))
+                    {
+                        var shortArea = !string.IsNullOrWhiteSpace(area) ? area.Split(';')[0].Trim() : string.Empty;
+                        var line = string.IsNullOrWhiteSpace(shortArea) ? ev : $"{ev} - {shortArea}";
+                        if (!list.Contains(line, StringComparer.OrdinalIgnoreCase))
+                        {
+                            list.Add(line);
+                        }
+                    }
+                    if (list.Count >= 4) break;
+                }
+            }
+
+            _extremeCached = list;
+            _extremeCachedUtc = DateTime.UtcNow;
+            return _extremeCached;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "DirectCastTV: NWS extreme weather alert poll failed");
+            return _extremeCached;
+        }
+    }
+
+    private static bool TryGetNumberOrStr(JsonElement el, out string value, params string[] names)
+    {
+        foreach (var n in names)
+        {
+            if (el.TryGetProperty(n, out var v))
+            {
+                if (v.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(v.GetString()))
+                {
+                    value = v.GetString()!;
+                    return true;
+                }
+                if (v.ValueKind == JsonValueKind.Number)
+                {
+                    value = v.GetDouble().ToString("0.#", CultureInfo.InvariantCulture);
+                    return true;
+                }
+            }
+        }
+        value = string.Empty;
+        return false;
+    }
+}
