@@ -15,3 +15,11 @@ dotnet publish Jellyfin.Plugin.DirectCastTV/Jellyfin.Plugin.DirectCastTV.csproj 
 Copy the compiled files from `out/` into your Jellyfin `config/plugins/DirectCastTV_1.22.0.0/` directory and restart Jellyfin.
 
 > **Release note (`v1.22-fixed`):** `build.yaml` is aligned to `1.22.0.0` (matching `.csproj`) and includes the updated `Api/StreamController.cs`.
+
+## Human–AI Collaboration & Credits
+
+DirectCastTV is developed through a human-directed collaboration between its creator and AI development tools.
+
+The project creator defines the plugin's purpose, feature requirements, integration priorities, expected behavior, and release direction; reviews implementation choices; tests and evaluates changes; and decides what is accepted. AI tools assist with software design, C# implementation, troubleshooting, research, test and build improvements, and documentation.
+
+The project is therefore neither solely AI-generated nor solely AI-authored: its direction and acceptance decisions are led by the human creator, with AI serving as a development collaborator.
