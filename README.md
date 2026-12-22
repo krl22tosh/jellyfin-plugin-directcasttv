@@ -16,10 +16,16 @@ Copy the compiled files from `out/` into your Jellyfin `config/plugins/DirectCas
 
 > **Release note (`v1.22-fixed`):** `build.yaml` is aligned to `1.22.0.0` (matching `.csproj`) and includes the updated `Api/StreamController.cs`.
 
+## Documentation
+
+- [Installation and operations](INSTALLATION.md)
+- [Project story / article draft](docs/WORDPRESS-POST-DRAFT.md)
+
 ## Human–AI Collaboration & Credits
 
-DirectCastTV is developed through a human-directed collaboration between its creator and AI development tools.
+This is a human-directed project developed with AI assistance. I set the goals, priorities, design direction and acceptance decisions, and I review and test the work.
 
-The project creator defines the plugin's purpose, feature requirements, integration priorities, expected behavior, and release direction; reviews implementation choices; tests and evaluates changes; and decides what is accepted. AI tools assist with software design, C# implementation, troubleshooting, research, test and build improvements, and documentation.
+I used Claude, ChatGPT, and Google AI tools, all on their free tiers. I regularly bounced ideas, proposed implementations, and answers between the assistants: I would ask one system for an approach, take it to another for critique or alternatives, compare disagreements, and iterate. This informal cross-review process helped me explore options and catch issues, but it does not guarantee correctness.
 
-The project is therefore neither solely AI-generated nor solely AI-authored: its direction and acceptance decisions are led by the human creator, with AI serving as a development collaborator.
+The AI tools assisted with research, architecture, implementation, troubleshooting, test ideas, and documentation. The project direction and final decisions remained mine. This is not a claim of solo hand-written development, nor a claim that AI autonomously designed, validated, or shipped the project.
+
