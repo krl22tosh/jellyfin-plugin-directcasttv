@@ -760,14 +760,24 @@
         });
 
         document.querySelector('#dcAddChronoBtn').addEventListener('click', function () {
-            ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('DirectCastTV/chronolists-presets'), dataType: 'json' }).then(function (list) {
-                DC.config.VirtualChannels = DC.config.VirtualChannels || [];
-                var existing = {};
-                DC.config.VirtualChannels.forEach(function (c) { existing[c.Id] = true; });
-                list.forEach(function (c) {
-                    if (!existing[c.Id]) DC.config.VirtualChannels.push(c);
+            var btn = this;
+            btn.disabled = true;
+            btn.textContent = 'Adding...';
+            ApiClient.ajax({
+                type: 'POST',
+                url: ApiClient.getUrl('DirectCastTV/chronolists-add-presets'),
+                dataType: 'json'
+            }).then(function (res) {
+                return ApiClient.getPluginConfiguration(DC.pluginId).then(function (cfg) {
+                    DC.config = cfg;
+                    renderChannels();
+                    Dashboard.alert('Added ' + (res.added || 0) + ' and updated ' + (res.updated || 0) + ' of 18 Chronolists channels. Numbers are 800–817. Click Refresh EPG to publish.');
                 });
-                renderChannels();
+            }).catch(function () {
+                Dashboard.alert('Failed to add Chronolists channels. Check Jellyfin logs.');
+            }).finally(function () {
+                btn.disabled = false;
+                btn.textContent = '+ Add 18 Chronolists Channels';
             });
         });
 
