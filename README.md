@@ -26,3 +26,8 @@ DirectCastTV is developed through a human-directed collaboration between its cre
 The project creator defines the plugin's purpose, feature requirements, integration priorities, expected behavior, and release direction; reviews implementation choices; tests and evaluates changes; and decides what is accepted. AI tools assist with software design, C# implementation, troubleshooting, research, test and build improvements, and documentation.
 
 The project is therefore neither solely AI-generated nor solely AI-authored: its direction and acceptance decisions are led by the human creator, with AI serving as a development collaborator.
+
+
+## STARFALL — Galactic Network
+
+DirectCastTV can ingest the STARFALL broadcast playlist through its existing IPTV source support. The integration guide explains the required read-only state feed, external spectator renderer, HLS/MPEG-TS output, and channel setup: [docs/STARFALL-LIVE-CHANNEL.md](docs/STARFALL-LIVE-CHANNEL.md). The STARFALL state API is not itself a video stream; a renderer/encoder must be running before channel playback is available.
