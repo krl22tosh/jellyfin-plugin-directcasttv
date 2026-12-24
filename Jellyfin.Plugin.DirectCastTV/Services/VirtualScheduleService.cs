@@ -127,8 +127,17 @@ public class VirtualScheduleService
     public IReadOnlyList<VirtualChannelConfig> BuildTopGenreChannels(int limit = 10)
     {
         var channels = new List<VirtualChannelConfig>();
-        var mvGenres = GetTopGenres(new[] { BaseItemKind.MusicVideo }, limit);
         var musicGenres = GetTopGenres(new[] { BaseItemKind.Audio }, limit);
+        var mvGenres = GetTopGenres(new[] { BaseItemKind.MusicVideo }, limit);
+
+        // Some Jellyfin libraries do not expose MusicVideo genre metadata even when
+        // MusicVideo items exist. Reuse the library's top audio genres as station
+        // filters so the requested MV slots are still created and can populate
+        // whenever the corresponding music videos carry matching genre tags.
+        if (mvGenres.Count == 0)
+        {
+            mvGenres = musicGenres;
+        }
 
         int mvNum = 818;
         foreach (var g in mvGenres)
