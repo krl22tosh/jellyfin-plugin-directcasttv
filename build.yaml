@@ -1,7 +1,7 @@
 ---
 name: "DirectCastTV"
 guid: "a4f8c1d2-6b3e-4f9a-9c12-8e7d6c5b4a3f"
-version: "1.23.0.0"
+version: "1.23.1.0"
 targetAbi: "12.4.0.0"
 framework: "net10.0"
 overview: "Native Jellyfin Live TV provider combining IPTV/XMLTV aggregation and 24/7 virtual linear channels."
@@ -14,6 +14,6 @@ owner: "DirectCastTV"
 artifacts:
   - "Jellyfin.Plugin.DirectCastTV.dll"
 changelog: >
-  v1.23.0.0: Moved the 18 Chronolists channels to 800–817, top music-video genre channels to
+  v1.23.1.0: Moved the 18 Chronolists channels to 800–817, top music-video genre channels to
   818–827, music genre channels to 828–837, audiobooks to 838, and 40 curated library channels
-  to 839–878. Added idempotent preset upserts so existing installations receive the new numbers.
+  to 839–878. Added idempotent preset upserts so existing installations receive the new numbers. Falls back to top music-library genres when the MusicVideo library has no genre metadata, ensuring all ten MV channel slots are created.
