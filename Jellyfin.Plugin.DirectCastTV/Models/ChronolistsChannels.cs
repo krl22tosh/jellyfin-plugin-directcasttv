@@ -11,63 +11,63 @@ public static class ChronolistsChannels
     public static List<VirtualChannelConfig> BuildAll() => new()
     {
         new() {
-            Id = "chrono_mcu", ChannelNumber = "201", Name = "Chrono: Marvel Cinematic Universe",
+            Id = "chrono_mcu", ChannelNumber = "800", Name = "Chrono: Marvel Cinematic Universe",
             ChronolistsSlug = "mcu",
             IncludeItemTypes = "Movie,Episode", SortOrder = "Chronolists", ShuffleDeterministic = false,
             KeywordFilter = "Iron Man,The Incredible Hulk,Thor,Captain America,The Avengers,Avengers,Guardians of the Galaxy,Ant-Man,Doctor Strange,Spider-Man,Black Panther,Captain Marvel,Black Widow,Shang-Chi,Eternals,Agent Carter,Agents of S.H.I.E.L.D.,Daredevil,Jessica Jones,Luke Cage,Iron Fist,The Defenders,The Punisher,WandaVision,Falcon and the Winter Soldier,Loki,What If,Hawkeye,Moon Knight,Ms. Marvel,She-Hulk,Secret Invasion,Echo,Agatha All Along,Deadpool & Wolverine,Thunderbolts",
             LogoColor = "#e11d48"
         },
         new() {
-            Id = "chrono_startrek", ChannelNumber = "202", Name = "Chrono: Star Trek",
+            Id = "chrono_startrek", ChannelNumber = "801", Name = "Chrono: Star Trek",
             ChronolistsSlug = "star-trek",
             IncludeItemTypes = "Movie,Episode", SortOrder = "Chronolists", ShuffleDeterministic = false,
             KeywordFilter = "Star Trek",
             LogoColor = "#0284c7"
         },
         new() {
-            Id = "chrono_starwars", ChannelNumber = "203", Name = "Chrono: Star Wars",
+            Id = "chrono_starwars", ChannelNumber = "802", Name = "Chrono: Star Wars",
             ChronolistsSlug = "star-wars",
             IncludeItemTypes = "Movie,Episode", SortOrder = "Chronolists", ShuffleDeterministic = false,
             KeywordFilter = "Star Wars,The Clone Wars,The Bad Batch,Andor,Obi-Wan Kenobi,Rebels,The Mandalorian,The Book of Boba Fett,Ahsoka,The Acolyte,Skeleton Crew,Rogue One,Solo: A Star Wars Story",
             LogoColor = "#1d4ed8"
         },
         new() {
-            Id = "chrono_doctorwho", ChannelNumber = "204", Name = "Chrono: Doctor Who",
+            Id = "chrono_doctorwho", ChannelNumber = "803", Name = "Chrono: Doctor Who",
             ChronolistsSlug = "doctor-who",
             IncludeItemTypes = "Episode", SortOrder = "Chronolists", ShuffleDeterministic = false,
             KeywordFilter = "Doctor Who,Torchwood,Sarah Jane Adventures",
             LogoColor = "#1e40af"
         },
         new() {
-            Id = "chrono_arrowverse", ChannelNumber = "205", Name = "Chrono: DC Arrowverse",
+            Id = "chrono_arrowverse", ChannelNumber = "804", Name = "Chrono: DC Arrowverse",
             ChronolistsSlug = "dctv",
             IncludeItemTypes = "Episode", SortOrder = "Chronolists", ShuffleDeterministic = false,
             KeywordFilter = "Arrow,The Flash,Supergirl,Legends of Tomorrow,Batwoman,Black Lightning,Constantine,Superman & Lois",
             LogoColor = "#16a34a"
         },
         new() {
-            Id = "chrono_stargate", ChannelNumber = "206", Name = "Chrono: Stargate",
+            Id = "chrono_stargate", ChannelNumber = "805", Name = "Chrono: Stargate",
             ChronolistsSlug = "stargate",
             IncludeItemTypes = "Movie,Episode", SortOrder = "Chronolists", ShuffleDeterministic = false,
             KeywordFilter = "Stargate",
             LogoColor = "#0891b2"
         },
         new() {
-            Id = "chrono_buffy", ChannelNumber = "207", Name = "Chrono: Buffy & Angel",
+            Id = "chrono_buffy", ChannelNumber = "806", Name = "Chrono: Buffy & Angel",
             ChronolistsSlug = "buffy",
             IncludeItemTypes = "Episode", SortOrder = "Chronolists", ShuffleDeterministic = false,
             KeywordFilter = "Buffy the Vampire Slayer,Angel",
             LogoColor = "#7c3aed"
         },
         new() {
-            Id = "chrono_dceu", ChannelNumber = "208", Name = "Chrono: DC Extended Universe",
+            Id = "chrono_dceu", ChannelNumber = "807", Name = "Chrono: DC Extended Universe",
             ChronolistsSlug = "dceu",
             IncludeItemTypes = "Movie,Episode", SortOrder = "Chronolists", ShuffleDeterministic = false,
             KeywordFilter = "Man of Steel,Batman v Superman,Suicide Squad,Wonder Woman,Justice League,Aquaman,Shazam,Birds of Prey,The Suicide Squad,Peacemaker,Black Adam,The Flash,Blue Beetle",
             LogoColor = "#334155"
         },
         new() {
-            Id = "chrono_chicago", ChannelNumber = "209", Name = "Chrono: Chicago",
+            Id = "chrono_chicago", ChannelNumber = "808", Name = "Chrono: Chicago",
             ChronolistsSlug = "chicago",
             IncludeItemTypes = "Episode", SortOrder = "Chronolists", ShuffleDeterministic = false,
             KeywordFilter = "Chicago Fire,Chicago P.D.,Chicago Med,Chicago Justice",
