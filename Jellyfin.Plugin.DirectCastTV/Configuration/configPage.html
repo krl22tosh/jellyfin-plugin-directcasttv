@@ -226,9 +226,9 @@
                 <div id="dcIptvList"></div>
                 <div style="margin-top:12px;padding:12px;border:1px solid rgba(96,165,250,.35);border-radius:8px;background:rgba(37,99,235,.08);font-size:13px;line-height:1.55;">
                     <strong>STARFALL — Galactic Network</strong>
-                    <p style="margin:6px 0;">To add the STARFALL live channel, first configure a separate spectator renderer to capture the read-only STARFALL view and publish an HLS or MPEG-TS stream. Set <code>STARFALL_BROADCAST_STREAM_URL</code> on the STARFALL server to that stream URL, then add the STARFALL playlist below as an IPTV source.</p>
-                    <div style="font-family:monospace;overflow-wrap:anywhere;">http://YOUR-STARFALL-HOST:8080/broadcast.m3u</div>
-                    <p style="margin:6px 0 0;opacity:.8;">The playlist advertises channel 879. STARFALL's state API is metadata, not video; the renderer/encoder is a required separate component. See the repository's STARFALL integration guide.</p>
+                    <p style="margin:6px 0;">STARFALL 12.24.1 includes its own read-only Chromium spectator renderer and FFmpeg HLS encoder. In STARFALL's <code>.env</code>, set <code>STARFALL_BROADCAST_STREAM_URL=http://YOUR-STARFALL-HOST:8088/live/starfall/index.m3u8</code>, then run <code>docker compose up -d --build</code>.</p>
+                    <div style="font-family:monospace;overflow-wrap:anywhere;">http://YOUR-STARFALL-HOST:8090/broadcast.m3u</div>
+                    <p style="margin:6px 0 0;opacity:.8;">Add the URL above as an IPTV M3U source. Channel 879 is supplied by STARFALL. Check renderer health at port 8088. See the repository's STARFALL live-channel guide.</p>
                 </div>
             </div>
 

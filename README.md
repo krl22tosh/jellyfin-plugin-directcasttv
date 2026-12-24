@@ -30,4 +30,4 @@ The project is therefore neither solely AI-generated nor solely AI-authored: its
 
 ## STARFALL — Galactic Network
 
-DirectCastTV can ingest the STARFALL broadcast playlist through its existing IPTV source support. The integration guide explains the required read-only state feed, external spectator renderer, HLS/MPEG-TS output, and channel setup: [docs/STARFALL-LIVE-CHANNEL.md](docs/STARFALL-LIVE-CHANNEL.md). The STARFALL state API is not itself a video stream; a renderer/encoder must be running before channel playback is available.
+STARFALL 12.24.1 now includes its own read-only Browser TV spectator renderer and FFmpeg HLS service. Add `http://YOUR-STARFALL-HOST:8090/broadcast.m3u` as a DirectCastTV IPTV source after configuring `STARFALL_BROADCAST_STREAM_URL` in STARFALL's `.env`. See [docs/STARFALL-LIVE-CHANNEL.md](docs/STARFALL-LIVE-CHANNEL.md) for the complete setup and troubleshooting steps.
