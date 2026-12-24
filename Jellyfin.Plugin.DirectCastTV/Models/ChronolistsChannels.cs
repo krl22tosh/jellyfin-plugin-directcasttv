@@ -74,63 +74,63 @@ public static class ChronolistsChannels
             LogoColor = "#dc2626"
         },
         new() {
-            Id = "chrono_bsg", ChannelNumber = "210", Name = "Chrono: Battlestar Galactica",
+            Id = "chrono_bsg", ChannelNumber = "800", Name = "Chrono: Battlestar Galactica",
             ChronolistsSlug = "bsg",
             IncludeItemTypes = "Movie,Episode", SortOrder = "Chronolists", ShuffleDeterministic = false,
             KeywordFilter = "Battlestar Galactica,Caprica",
             LogoColor = "#475569"
         },
         new() {
-            Id = "chrono_twd", ChannelNumber = "211", Name = "Chrono: The Walking Dead",
+            Id = "chrono_twd", ChannelNumber = "801", Name = "Chrono: The Walking Dead",
             ChronolistsSlug = "walking-dead",
             IncludeItemTypes = "Episode", SortOrder = "Chronolists", ShuffleDeterministic = false,
             KeywordFilter = "The Walking Dead,Fear the Walking Dead,World Beyond,Dead City,Daryl Dixon,The Ones Who Live",
             LogoColor = "#4d7c0f"
         },
         new() {
-            Id = "chrono_harrypotter", ChannelNumber = "212", Name = "Chrono: Harry Potter",
+            Id = "chrono_harrypotter", ChannelNumber = "802", Name = "Chrono: Harry Potter",
             ChronolistsSlug = "harry-potter",
             IncludeItemTypes = "Movie", SortOrder = "Chronolists", ShuffleDeterministic = false,
             KeywordFilter = "Harry Potter,Fantastic Beasts",
             LogoColor = "#b45309"
         },
         new() {
-            Id = "chrono_xmen_a", ChannelNumber = "213", Name = "Chrono: X-Men Timeline A",
+            Id = "chrono_xmen_a", ChannelNumber = "803", Name = "Chrono: X-Men Timeline A",
             ChronolistsSlug = "xmen-a",
             IncludeItemTypes = "Movie", SortOrder = "Chronolists", ShuffleDeterministic = false,
             KeywordFilter = "X-Men: First Class,X-Men Origins: Wolverine,X-Men,X2,The Last Stand,The Wolverine,Days of Future Past",
             LogoColor = "#ca8a04"
         },
         new() {
-            Id = "chrono_xmen_b", ChannelNumber = "214", Name = "Chrono: X-Men Timeline B",
+            Id = "chrono_xmen_b", ChannelNumber = "804", Name = "Chrono: X-Men Timeline B",
             ChronolistsSlug = "xmen-b",
             IncludeItemTypes = "Movie", SortOrder = "Chronolists", ShuffleDeterministic = false,
             KeywordFilter = "X-Men: First Class,Days of Future Past,Apocalypse,Dark Phoenix,Deadpool,New Mutants,Logan",
             LogoColor = "#2563eb"
         },
         new() {
-            Id = "chrono_underworld", ChannelNumber = "215", Name = "Chrono: Underworld",
+            Id = "chrono_underworld", ChannelNumber = "805", Name = "Chrono: Underworld",
             ChronolistsSlug = "underworld",
             IncludeItemTypes = "Movie", SortOrder = "Chronolists", ShuffleDeterministic = false,
             KeywordFilter = "Underworld",
             LogoColor = "#1e293b"
         },
         new() {
-            Id = "chrono_mi", ChannelNumber = "216", Name = "Chrono: Mission: Impossible",
+            Id = "chrono_mi", ChannelNumber = "806", Name = "Chrono: Mission: Impossible",
             ChronolistsSlug = "mi",
             IncludeItemTypes = "Movie", SortOrder = "Chronolists", ShuffleDeterministic = false,
             KeywordFilter = "Mission: Impossible",
             LogoColor = "#ea580c"
         },
         new() {
-            Id = "chrono_pokemon", ChannelNumber = "217", Name = "Chrono: Pokémon",
+            Id = "chrono_pokemon", ChannelNumber = "807", Name = "Chrono: Pokémon",
             ChronolistsSlug = "pokemon",
             IncludeItemTypes = "Movie,Episode", SortOrder = "Chronolists", ShuffleDeterministic = false,
             KeywordFilter = "Pokémon,Pokemon",
             LogoColor = "#eab308"
         },
         new() {
-            Id = "chrono_doomsday", ChannelNumber = "218", Name = "Chrono: Road to Avengers: Doomsday",
+            Id = "chrono_doomsday", ChannelNumber = "808", Name = "Chrono: Road to Avengers: Doomsday",
             ChronolistsSlug = "avengers-doomsday",
             IncludeItemTypes = "Movie,Episode", SortOrder = "Chronolists", ShuffleDeterministic = false,
             KeywordFilter = "Fantastic Four,Avengers,Captain America,Thunderbolts,Loki,Doctor Strange,Spider-Man: No Way Home,Deadpool & Wolverine,Ant-Man and the Wasp: Quantumania,The Marvels,Shang-Chi,Black Panther: Wakanda Forever",
