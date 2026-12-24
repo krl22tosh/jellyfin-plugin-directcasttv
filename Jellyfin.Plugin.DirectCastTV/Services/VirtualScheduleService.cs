@@ -130,7 +130,7 @@ public class VirtualScheduleService
         var mvGenres = GetTopGenres(new[] { BaseItemKind.MusicVideo }, limit);
         var musicGenres = GetTopGenres(new[] { BaseItemKind.Audio }, limit);
 
-        int mvNum = 301;
+        int mvNum = 818;
         foreach (var g in mvGenres)
         {
             channels.Add(new VirtualChannelConfig
@@ -152,7 +152,7 @@ public class VirtualScheduleService
             mvNum++;
         }
 
-        int musicNum = 311;
+        int musicNum = 828;
         foreach (var g in musicGenres)
         {
             channels.Add(new VirtualChannelConfig
@@ -177,14 +177,14 @@ public class VirtualScheduleService
         channels.Add(new VirtualChannelConfig
         {
             Id = "audiobooks_247",
-            ChannelNumber = "321",
+            ChannelNumber = "838",
             Name = "Audiobooks 24/7",
             Enabled = true,
             SourceType = "Auto",
             IncludeItemTypes = "AudioBook",
             SortOrder = "Sequential",
             ShuffleDeterministic = false,
-            RandomSeed = 321,
+            RandomSeed = 838,
             LogoColor = "#0f766e",
             IconType = "book",
             Description = "Sequential 24/7 audiobook playback in chapter order with cover art."

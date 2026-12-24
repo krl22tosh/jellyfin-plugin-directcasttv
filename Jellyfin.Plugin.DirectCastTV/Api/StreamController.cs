@@ -834,6 +834,45 @@ public class StreamController : ControllerBase
         return Ok(ChronolistsChannels.BuildAll());
     }
 
+    [HttpPost("chronolists-add-presets")]
+    [Authorize]
+    public IActionResult AddChronolistsPresets()
+    {
+        var plugin = Plugin.Instance;
+        if (plugin == null)
+        {
+            return BadRequest(new { error = "Plugin instance unavailable." });
+        }
+
+        var presets = ChronolistsChannels.BuildAll();
+        int added = 0;
+        int updated = 0;
+        foreach (var channel in presets)
+        {
+            var index = plugin.Configuration.VirtualChannels.FindIndex(existing =>
+                string.Equals(existing.Id, channel.Id, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(existing.Name, channel.Name, StringComparison.OrdinalIgnoreCase));
+            if (index < 0)
+            {
+                plugin.Configuration.VirtualChannels.Add(channel);
+                added++;
+            }
+            else
+            {
+                plugin.Configuration.VirtualChannels[index] = channel;
+                updated++;
+            }
+        }
+
+        if (added > 0 || updated > 0)
+        {
+            plugin.SaveConfiguration();
+            _virtualSchedule.ClearCache();
+        }
+
+        return Ok(new { added, updated, totalPresets = presets.Count });
+    }
+
     [HttpPost("chronolists-sync")]
     [Authorize]
     public async Task<IActionResult> SyncChronolistsWatchOrder(CancellationToken cancellationToken)
@@ -892,18 +931,25 @@ public class StreamController : ControllerBase
 
         var generated = _virtualSchedule.BuildTopGenreChannels(limit);
         int added = 0;
+        int updated = 0;
         foreach (var ch in generated)
         {
-            if (!plugin.Configuration.VirtualChannels.Any(existing =>
+            var index = plugin.Configuration.VirtualChannels.FindIndex(existing =>
                 string.Equals(existing.Id, ch.Id, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(existing.Name, ch.Name, StringComparison.OrdinalIgnoreCase)))
+                || string.Equals(existing.Name, ch.Name, StringComparison.OrdinalIgnoreCase));
+            if (index < 0)
             {
                 plugin.Configuration.VirtualChannels.Add(ch);
                 added++;
             }
+            else
+            {
+                plugin.Configuration.VirtualChannels[index] = ch;
+                updated++;
+            }
         }
 
-        if (added > 0)
+        if (added > 0 || updated > 0)
         {
             plugin.SaveConfiguration();
             _virtualSchedule.ClearCache();
@@ -912,6 +958,7 @@ public class StreamController : ControllerBase
         return Ok(new
         {
             added,
+            updated,
             totalGenerated = generated.Count,
             channels = generated
         });
@@ -936,23 +983,30 @@ public class StreamController : ControllerBase
 
         var presets = ExpandedLibraryChannels.BuildAll();
         int added = 0;
+        int updated = 0;
         foreach (var ch in presets)
         {
-            if (!plugin.Configuration.VirtualChannels.Any(existing =>
+            var index = plugin.Configuration.VirtualChannels.FindIndex(existing =>
                 string.Equals(existing.Id, ch.Id, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(existing.Name, ch.Name, StringComparison.OrdinalIgnoreCase)))
+                || string.Equals(existing.Name, ch.Name, StringComparison.OrdinalIgnoreCase));
+            if (index < 0)
             {
                 plugin.Configuration.VirtualChannels.Add(ch);
                 added++;
             }
+            else
+            {
+                plugin.Configuration.VirtualChannels[index] = ch;
+                updated++;
+            }
         }
 
-        if (added > 0)
+        if (added > 0 || updated > 0)
         {
             plugin.SaveConfiguration();
             _virtualSchedule.ClearCache();
         }
 
-        return Ok(new { added, totalPresets = presets.Count });
+        return Ok(new { added, updated, totalPresets = presets.Count });
     }
 }
