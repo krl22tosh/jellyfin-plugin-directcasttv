@@ -1,58 +1,65 @@
 # STARFALL — Galactic Network integration
 
-DirectCastTV can expose STARFALL as a Live TV channel through its existing
-IPTV M3U source support. This keeps the integration additive: it does not
-replace library channels, music channels, Chronolists, or existing IPTV
-providers.
+DirectCastTV exposes STARFALL as a Live TV channel through its existing IPTV
+M3U source support. This is additive and does not replace library channels,
+music channels, Chronolists, or existing IPTV providers.
 
 ## Requirements
 
-- STARFALL 12.24.0 or newer with the broadcast-feed change merged.
-- A separate read-only spectator renderer that captures the STARFALL spectator
-  presentation and encodes a continuous HLS or MPEG-TS stream.
-- Network reachability from both the STARFALL host and Jellyfin host to the
-  renderer output, as appropriate.
+- STARFALL 12.24.1 or newer.
+- Docker Compose on the STARFALL host.
+- Network reachability from the Jellyfin host to STARFALL port 8090 and the
+  renderer HLS port 8088.
 
-**Important:** STARFALL's `/api/broadcast/state` endpoint supplies public game
-state for camera selection and overlays. It is not a video stream. DirectCastTV
-cannot turn JSON into gameplay video by itself; the renderer/encoder is
-required.
+STARFALL 12.24.1 includes the read-only Browser TV spectator renderer and FFmpeg
+HLS encoder in its Compose stack. No separate third-party renderer is needed.
 
-## Setup
+## Configure STARFALL
 
-1. Deploy the STARFALL update and configure the renderer to publish an HLS
-   playlist, for example
-   `http://broadcast-renderer:8088/live/starfall/index.m3u8`.
-2. Set `STARFALL_BROADCAST_STREAM_URL` in the STARFALL server environment to
-   that exact renderer URL, then restart STARFALL.
-3. Check `http://YOUR-STARFALL-HOST:8080/broadcast.m3u`. It should return an
-   M3U playlist containing the configured stream URL and channel number 879.
-   A 503 response means the renderer URL has not been configured.
-4. In Jellyfin, open **Dashboard → Plugins → DirectCastTV → IPTV Sources**.
-5. Add a custom IPTV source:
-   - Name: `STARFALL — Galactic Network`
-   - M3U URL: `http://YOUR-STARFALL-HOST:8080/broadcast.m3u`
-   - XMLTV URL: leave blank (optional)
-6. Save the DirectCastTV configuration and refresh Live TV channels in Jellyfin.
+In the STARFALL deployment directory, add this to the existing \`.env\` file.
+Use the STARFALL host LAN IP or DNS name reachable from Jellyfin:
 
-## STARFALL read-only feed
+\`\`\`env
+STARFALL_BROADCAST_STREAM_URL=http://YOUR-STARFALL-HOST:8088/live/starfall/index.m3u8
+\`\`\`
 
-The renderer may poll:
+Rebuild and start the STARFALL stack:
 
-`GET http://YOUR-STARFALL-HOST:8080/api/broadcast/state`
+\`\`\`bash
+docker compose up -d --build
+docker compose ps
+docker compose logs --tail=100 starfall-broadcast-renderer
+curl -fsS http://127.0.0.1:8088/healthz
+curl -fsS http://127.0.0.1:8090/broadcast.m3u
+\`\`\`
 
-The response contains `ok`, `game`, `version`, `generatedAt`, and the
-public STARFALL state object. It is intended only for observation. The renderer
-must not send player commands, modify campaign saves, or use GM endpoints.
+The renderer opens STARFALL's shared Browser TV view in read-only broadcast
+mode, captures the live game display, and publishes HLS. The M3U endpoint
+returns HTTP 503 until \`STARFALL_BROADCAST_STREAM_URL\` is set to a valid
+HTTP(S) URL.
 
-## Channel behavior and troubleshooting
+## Add the channel in Jellyfin
 
-- Channel number: **879** (change the playlist metadata if that number is
-  already allocated in your Jellyfin lineup).
-- If the playlist returns HTTP 503, set or correct
-  `STARFALL_BROADCAST_STREAM_URL`.
-- If the channel appears but playback fails, open the renderer's HLS URL from
-  the Jellyfin host and verify that segments are being generated and remain
-  reachable.
-- Use a trusted LAN or VPN. The STARFALL API and renderer should not be exposed
-  publicly without an access-control layer.
+Open **Dashboard → Plugins → DirectCastTV → IPTV Sources** and add a custom
+source:
+
+- Name: \`STARFALL — Galactic Network\`
+- M3U URL: \`http://YOUR-STARFALL-HOST:8090/broadcast.m3u\`
+- XMLTV URL: leave blank (optional).
+
+Save the DirectCastTV configuration and refresh Live TV channels. The channel
+appears as **879 — STARFALL — Galactic Network**.
+
+## Troubleshooting
+
+- If \`/broadcast.m3u\` returns HTTP 503, set or correct
+  \`STARFALL_BROADCAST_STREAM_URL\` in STARFALL's \`.env\`, then recreate the
+  STARFALL container.
+- If the renderer health endpoint is unavailable, inspect
+  \`docker compose logs starfall-broadcast-renderer\`.
+- If the channel appears but playback fails, open the HLS playlist from the
+  Jellyfin host and confirm that its referenced \`.ts\` segments are reachable.
+- Channel 879 can be changed in STARFALL's \`broadcast.js\` if it conflicts with
+  an existing lineup assignment.
+- Keep both ports on a trusted LAN or VPN. Do not expose the open STARFALL GM
+  interface or renderer publicly without an access-control layer.
