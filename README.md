@@ -1,4 +1,4 @@
-# Jellyfin DirectCastTV Plugin (v1.23.0)
+# Jellyfin DirectCastTV Plugin (v1.23.1)
 
 Native Jellyfin Live TV plugin (`net10.0`) combining IPTV/XMLTV aggregation with 24/7 virtual linear channels.
 
@@ -15,7 +15,7 @@ Native Jellyfin Live TV plugin (`net10.0`) combining IPTV/XMLTV aggregation with
 ```bash
 dotnet publish Jellyfin.Plugin.DirectCastTV/Jellyfin.Plugin.DirectCastTV.csproj -c Release -o out
 ```
-Copy the compiled files from `out/` into your Jellyfin `config/plugins/DirectCastTV_1.23.0.0/` directory and restart Jellyfin.
+Copy the compiled files from `out/` into your Jellyfin `config/plugins/DirectCastTV_1.23.1.0/` directory and restart Jellyfin.
 
 > **Release note (`v1.23.0`):** `build.yaml` is aligned to `1.22.0.0` (matching `.csproj`) and adds the 800-series Chronolists, music, audiobook, and expanded library channel lineup.
 
