@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
@@ -411,7 +414,10 @@ public class PwsWeatherService
         try
         {
             var client = _httpClientFactory.CreateClient("DirectCastTV_Ext");
-            using var req = new HttpRequestMessage(HttpMethod.Get, "https://api.weather.gov/alerts/active?severity=Extreme,Severe");
+            var alertArea = (Plugin.Instance?.Configuration.PwsAlertArea ?? string.Empty).Trim();
+            var alertsUrl = "https://api.weather.gov/alerts/active?severity=Extreme,Severe"
+                + (string.IsNullOrWhiteSpace(alertArea) ? string.Empty : $"&area={Uri.EscapeDataString(alertArea)}");
+            using var req = new HttpRequestMessage(HttpMethod.Get, alertsUrl);
             var ua = Plugin.Instance?.Configuration.UserAgent;
             req.Headers.TryAddWithoutValidation("User-Agent", string.IsNullOrWhiteSpace(ua) ? "DirectCastTV (Jellyfin)" : ua);
             req.Headers.TryAddWithoutValidation("Accept", "application/geo+json");
@@ -476,5 +482,152 @@ public class PwsWeatherService
         }
         value = string.Empty;
         return false;
+    }
+}
+
+/// <summary>
+/// Fetches live weather / space-weather map images (free public sources, no API key)
+/// into a local cache with per-source TTL. Stale-on-error: a failed refresh keeps the
+/// last good image; a slide with no cached image is skipped by the caller, never fatal.
+/// </summary>
+public class WeatherMapService
+{
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly ILogger<WeatherMapService> _logger;
+    private readonly SemaphoreSlim _fetchLock = new(1, 1);
+    private string? _kpCached;
+    private DateTime _kpCachedUtc = DateTime.MinValue;
+
+    public WeatherMapService(IHttpClientFactory httpClientFactory, ILogger<WeatherMapService> logger)
+    {
+        _httpClientFactory = httpClientFactory;
+        _logger = logger;
+    }
+
+    private static string CacheDir => Path.Combine(Path.GetTempPath(), "directcasttv-weather");
+
+    private static int InferCacheMinutes(string url)
+    {
+        if (url.Contains("radar.weather.gov", StringComparison.OrdinalIgnoreCase)) return 4;
+        if (url.Contains("nesdis.noaa.gov", StringComparison.OrdinalIgnoreCase)) return 9;
+        if (url.Contains("aurora", StringComparison.OrdinalIgnoreCase)) return 25;
+        if (url.Contains("sdo.gsfc.nasa.gov", StringComparison.OrdinalIgnoreCase)) return 12;
+        return 10;
+    }
+
+    /// <summary>Returns local cached image path for a slide, or null if unavailable.</summary>
+    public async Task<string?> GetSlideImageAsync(Configuration.PwsMapSlideConfig slide, CancellationToken ct = default)
+    {
+        var url = (slide.Url ?? string.Empty).Trim();
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            return null;
+        }
+
+        var ext = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
+        if (ext is not (".gif" or ".jpg" or ".jpeg" or ".png")) ext = ".img";
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url)))[..16].ToLowerInvariant();
+        var cachePath = Path.Combine(CacheDir, $"slide-{hash}{ext}");
+        var ttl = TimeSpan.FromMinutes(slide.CacheMinutes > 0 ? slide.CacheMinutes : InferCacheMinutes(url));
+
+        if (File.Exists(cachePath) && DateTime.UtcNow - File.GetLastWriteTimeUtc(cachePath) < ttl)
+        {
+            return cachePath;
+        }
+
+        await _fetchLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            // Re-check after acquiring lock; another stream may have refreshed it.
+            if (File.Exists(cachePath) && DateTime.UtcNow - File.GetLastWriteTimeUtc(cachePath) < ttl)
+            {
+                return cachePath;
+            }
+
+            var client = _httpClientFactory.CreateClient("DirectCastTV_Ext");
+            using var req = new HttpRequestMessage(HttpMethod.Get, uri);
+            var ua = Plugin.Instance?.Configuration.UserAgent;
+            req.Headers.TryAddWithoutValidation("User-Agent", string.IsNullOrWhiteSpace(ua) ? "DirectCastTV (Jellyfin)" : ua);
+            using var resp = await client.SendAsync(req, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                _logger.LogDebug("DirectCastTV: weather map fetch {Status} for {Label}", (int)resp.StatusCode, slide.Label);
+                return File.Exists(cachePath) ? cachePath : null;
+            }
+
+            var bytes = await resp.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+            if (bytes.Length < 1024)
+            {
+                return File.Exists(cachePath) ? cachePath : null;
+            }
+
+            Directory.CreateDirectory(CacheDir);
+            var tmpPath = cachePath + ".tmp";
+            await File.WriteAllBytesAsync(tmpPath, bytes, ct).ConfigureAwait(false);
+            File.Move(tmpPath, cachePath, overwrite: true);
+            return cachePath;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "DirectCastTV: weather map fetch failed for {Label}", slide.Label);
+            return File.Exists(cachePath) ? cachePath : null;
+        }
+        finally
+        {
+            _fetchLock.Release();
+        }
+    }
+
+    /// <summary>Latest planetary Kp index as text (e.g. "Kp 3.3"), or null. Cached 30 min.</summary>
+    public async Task<string?> GetKpIndexAsync(CancellationToken ct = default)
+    {
+        if (_kpCached != null && DateTime.UtcNow - _kpCachedUtc < TimeSpan.FromMinutes(30))
+        {
+            return _kpCached;
+        }
+
+        try
+        {
+            var client = _httpClientFactory.CreateClient("DirectCastTV_Ext");
+            using var req = new HttpRequestMessage(HttpMethod.Get,
+                "https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json");
+            var ua = Plugin.Instance?.Configuration.UserAgent;
+            req.Headers.TryAddWithoutValidation("User-Agent", string.IsNullOrWhiteSpace(ua) ? "DirectCastTV (Jellyfin)" : ua);
+            using var resp = await client.SendAsync(req, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return _kpCached;
+            await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+            // Format: [{"time_tag":...,"Kp":2.33,...}, ...] (older: header row + arrays)
+            if (doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() > 0)
+            {
+                var last = doc.RootElement[doc.RootElement.GetArrayLength() - 1];
+                string? kp = null;
+                if (last.ValueKind == JsonValueKind.Object && last.TryGetProperty("Kp", out var kpEl))
+                {
+                    kp = kpEl.ValueKind == JsonValueKind.Number
+                        ? kpEl.GetDouble().ToString("0.0", CultureInfo.InvariantCulture)
+                        : kpEl.GetString();
+                }
+                else if (last.ValueKind == JsonValueKind.Array && last.GetArrayLength() > 1)
+                {
+                    kp = last[1].ValueKind == JsonValueKind.Number
+                        ? last[1].GetDouble().ToString("0.0", CultureInfo.InvariantCulture)
+                        : last[1].GetString();
+                }
+                if (!string.IsNullOrWhiteSpace(kp))
+                {
+                    _kpCached = $"Kp {kp}";
+                    _kpCachedUtc = DateTime.UtcNow;
+                }
+            }
+            return _kpCached;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "DirectCastTV: Kp index fetch failed");
+            return _kpCached;
+        }
     }
 }

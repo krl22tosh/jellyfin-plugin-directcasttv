@@ -756,9 +756,23 @@ public class StreamController : ControllerBase
                 : BuildPwsCardLines(weather);
             Response.ContentType = "video/mp2t";
             Response.Headers["Cache-Control"] = "no-store";
-            await _relayManager.StreamInfoCardAsync(channelId, cfg.PwsChannelName,
-                cfg.PwsChannelNumber, "Weather Station", lines, "#123c56",
-                Response.Body, cancellationToken, deviceKey).ConfigureAwait(false);
+            if (cfg.PwsMapSlides != null && cfg.PwsMapSlides.Any(s => !string.IsNullOrWhiteSpace(s.Url)))
+            {
+                await _relayManager.StreamWeatherSlidesAsync(channelId, cfg.PwsChannelName,
+                    cfg.PwsChannelNumber, "Weather Station", lines, "#123c56",
+                    Response.Body, cancellationToken, deviceKey,
+                    async ct =>
+                    {
+                        var fresh = await _pwsWeather.GetReadingAsync(ct).ConfigureAwait(false);
+                        return fresh == null ? lines : BuildPwsCardLines(fresh);
+                    }).ConfigureAwait(false);
+            }
+            else
+            {
+                await _relayManager.StreamInfoCardAsync(channelId, cfg.PwsChannelName,
+                    cfg.PwsChannelNumber, "Weather Station", lines, "#123c56",
+                    Response.Body, cancellationToken, deviceKey).ConfigureAwait(false);
+            }
             return;
         }
 
