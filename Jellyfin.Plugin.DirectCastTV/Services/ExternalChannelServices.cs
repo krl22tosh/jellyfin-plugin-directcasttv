@@ -518,7 +518,7 @@ public class WeatherMapService
     /// <summary>Returns local cached image path for a slide, or null if unavailable.</summary>
     public async Task<string?> GetSlideImageAsync(Configuration.PwsMapSlideConfig slide, CancellationToken ct = default)
     {
-        var url = (slide.Url ?? string.Empty).Trim();
+        var url = (slide.Url ?? string.Empty).Trim().Replace("{utc}", DateTime.UtcNow.ToString("yyyyMMddTHHmm", CultureInfo.InvariantCulture));
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
             || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
         {
@@ -578,6 +578,73 @@ public class WeatherMapService
         {
             _fetchLock.Release();
         }
+    }
+
+    /// <summary>Text data-card slides (card:quakes / card:iss / card:moon). Null = skip.</summary>
+    public async Task<IReadOnlyList<string>?> GetDataCardLinesAsync(string kind, CancellationToken ct = default)
+    {
+        try
+        {
+            var client = _httpClientFactory.CreateClient("DirectCastTV_Ext");
+            async Task<JsonDocument?> GetJson(string url)
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                req.Headers.TryAddWithoutValidation("User-Agent", "DirectCastTV (Jellyfin)");
+                using var resp = await client.SendAsync(req, ct).ConfigureAwait(false);
+                if (!resp.IsSuccessStatusCode) return null;
+                await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                return await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+            }
+            if (kind == "quakes")
+            {
+                using var doc = await GetJson("https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&latitude=37.978&longitude=-122.031&maxradiuskm=500&minmagnitude=2.5&orderby=time&limit=6");
+                if (doc == null) return null;
+                var lines = new List<string> { "M2.5+ within 500 km of Concord, latest first:" };
+                foreach (var f in doc.RootElement.GetProperty("features").EnumerateArray())
+                {
+                    var pr = f.GetProperty("properties");
+                    var when = DateTimeOffset.FromUnixTimeMilliseconds(pr.GetProperty("time").GetInt64()).ToLocalTime();
+                    lines.Add($"M{pr.GetProperty("mag").GetDouble():0.0}  {pr.GetProperty("place").GetString()}  ({when:MMM d h:mm tt})");
+                }
+                if (lines.Count == 1) lines.Add("No M2.5+ quakes recently. Quiet is good.");
+                return lines;
+            }
+            if (kind == "iss")
+            {
+                using var doc = await GetJson("https://api.wheretheiss.at/v1/satellites/25544");
+                if (doc == null) return null;
+                var r = doc.RootElement;
+                return new List<string>
+                {
+                    $"Latitude:  {r.GetProperty("latitude").GetDouble():0.00} deg",
+                    $"Longitude: {r.GetProperty("longitude").GetDouble():0.00} deg",
+                    $"Altitude:  {r.GetProperty("altitude").GetDouble():0} km",
+                    $"Velocity:  {r.GetProperty("velocity").GetDouble():0} km/h",
+                    $"Visibility: {r.GetProperty("visibility").GetString()}",
+                    "Orbits Earth every ~93 minutes at 7.66 km/s"
+                };
+            }
+            if (kind == "moon")
+            {
+                // Synodic approximation from known new moon 2026-01-29.
+                var age = (DateTime.UtcNow - new DateTime(2026, 1, 29, 0, 0, 0, DateTimeKind.Utc)).TotalDays % 29.53058867;
+                if (age < 0) age += 29.53058867;
+                var illum = (1 - Math.Cos(2 * Math.PI * age / 29.53058867)) / 2 * 100;
+                var names = new[] { "New Moon", "Waxing Crescent", "First Quarter", "Waxing Gibbous", "Full Moon", "Waning Gibbous", "Last Quarter", "Waning Crescent" };
+                var name = names[(int)Math.Round(age / 29.53058867 * 8) % 8];
+                return new List<string>
+                {
+                    $"Phase: {name}",
+                    $"Illumination: {illum:0}% lit",
+                    $"Moon age: {age:0.0} days",
+                    $"Full moon in about {Math.Max(0, 14.77 - age):0} days (if waxing)",
+                    "Source: synodic calculation, approx."
+                };
+            }
+            return null;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { return null; }
     }
 
     /// <summary>Latest planetary Kp index as text (e.g. "Kp 3.3"), or null. Cached 30 min.</summary>

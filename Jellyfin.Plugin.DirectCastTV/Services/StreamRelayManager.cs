@@ -988,6 +988,17 @@ public class StreamRelayManager
         var slides = (cfg?.PwsMapSlides ?? new List<Configuration.PwsMapSlideConfig>())
             .Where(s => !string.IsNullOrWhiteSpace(s.Url))
             .ToList();
+        // Config saved before v1.25 pins the old 6-slide list in XML; merge in new defaults.
+        if ((cfg?.PwsMapSlidesVersion ?? 0) < 2)
+        {
+            var have = new HashSet<string>(slides.Select(x => x.Url), StringComparer.OrdinalIgnoreCase);
+            foreach (var d in Configuration.PluginConfiguration.DefaultPwsMapSlides())
+            {
+                if (!have.Contains(d.Url)) slides.Add(d);
+            }
+            var order = Configuration.PluginConfiguration.DefaultPwsMapSlides().Select((d, i) => (d.Url, i)).ToDictionary(x => x.Url, x => x.i, StringComparer.OrdinalIgnoreCase);
+            slides = slides.OrderBy(x => order.TryGetValue(x.Url, out var i) ? i : 999).ToList();
+        }
         var currentLines = lines;
 
         try
@@ -998,13 +1009,15 @@ public class StreamRelayManager
             while (!linked.Token.IsCancellationRequested)
             {
                 // Segment 0: conditions card. Segments 1..n: map slides.
-                for (int segment = 0; segment <= slides.Count && !linked.Token.IsCancellationRequested; segment++)
+                var sequence = new List<int> { -1 };
+                for (int i = 0; i < slides.Count; i++) { sequence.Add(i); if ((i + 1) % 6 == 0 && i + 1 < slides.Count) sequence.Add(-1); }
+                for (int segment = 0; segment < sequence.Count && !linked.Token.IsCancellationRequested; segment++)
                 {
                     var segmentStart = DateTime.UtcNow;
                     int seconds = defaultSeconds;
                     ProcessStartInfo psi;
 
-                    if (segment == 0)
+                    if (sequence[segment] < 0)
                     {
                         if (linesProvider != null)
                         {
@@ -1023,8 +1036,21 @@ public class StreamRelayManager
                     }
                     else
                     {
-                        var slide = slides[segment - 1];
+                        var slide = slides[sequence[segment]];
                         seconds = slide.Seconds > 0 ? Math.Clamp(slide.Seconds, 4, 120) : defaultSeconds;
+                        if (slide.Url.StartsWith("card:", StringComparison.OrdinalIgnoreCase))
+                        {
+                            var cardLines = await _weatherMaps.GetDataCardLinesAsync(slide.Url.Substring(5).Trim().ToLowerInvariant(), linked.Token).ConfigureAwait(false);
+                            if (cardLines == null || cardLines.Count == 0) continue;
+                            state.ProgramTitle = $"{header} — {slide.Label}";
+                            psi = BuildWeatherSegmentPsi(ffmpegPath, targetW, targetH, seconds, cumulativeTsOffsetSec,
+                                inputArgs: new[] { "-re", "-f", "lavfi", "-i", $"color=c={bgHex}:s={targetW}x{targetH}:r=30" },
+                                videoFilter: BuildInfoCardFilter(slide.Label, cardLines));
+                            bool cardDisconnected = await RunFfmpegIterationAsync(psi, channelId, channelName, linked, outputStream).ConfigureAwait(false);
+                            if (cardDisconnected || linked.Token.IsCancellationRequested) return;
+                            cumulativeTsOffsetSec = Math.Max(cumulativeTsOffsetSec + 1.0, (DateTime.UtcNow - streamEpoch).TotalSeconds);
+                            continue;
+                        }
                         string? imagePath = null;
                         try
                         {

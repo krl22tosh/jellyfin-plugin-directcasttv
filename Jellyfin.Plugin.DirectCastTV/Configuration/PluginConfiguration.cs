@@ -56,13 +56,34 @@ public class PluginConfiguration : BasePluginConfiguration
     public int PwsSlideSeconds { get; set; } = 12;
     // Live weather / space-weather map slides rotated after the conditions card.
     // All defaults are free public sources, no API key. Empty list = legacy info card only.
-    public List<PwsMapSlideConfig> PwsMapSlides { get; set; } = new()
+    // Bumped when the default slide set grows; older saved configs merge in new defaults.
+    public int PwsMapSlidesVersion { get; set; } = 2;
+    public List<PwsMapSlideConfig> PwsMapSlides { get; set; } = DefaultPwsMapSlides();
+
+    public static List<PwsMapSlideConfig> DefaultPwsMapSlides() => new()
     {
+        // Weather
         new() { Label = "Bay Area Radar (KMUX)", Url = "https://radar.weather.gov/ridge/standard/KMUX_loop.gif", CacheMinutes = 4 },
+        new() { Label = "Lightning - GOES GLM West", Url = "https://cdn.star.nesdis.noaa.gov/GOES18/GLM/SECTOR/wus/EXTENT3/1000x1000.jpg", CacheMinutes = 9 },
         new() { Label = "GOES-18 West Satellite", Url = "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/wus/GEOCOLOR/1000x1000.jpg", CacheMinutes = 9 },
+        new() { Label = "GOES Infrared Cloud Tops", Url = "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/wus/13/1000x1000.jpg", CacheMinutes = 9 },
+        new() { Label = "GOES Water Vapor", Url = "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/wus/08/1000x1000.jpg", CacheMinutes = 9 },
         new() { Label = "US Radar (CONUS)", Url = "https://radar.weather.gov/ridge/standard/CONUS_loop.gif", CacheMinutes = 4 },
+        new() { Label = "Rain Forecast 7-Day (QPF)", Url = "https://www.wpc.ncep.noaa.gov/qpf/p168i.gif", CacheMinutes = 360 },
+        new() { Label = "Severe Outlook Day 1 (SPC)", Url = "https://www.spc.noaa.gov/products/outlook/day1otlk.png", CacheMinutes = 180 },
+        new() { Label = "Sea Surface Temps / El Nino", Url = "https://www.ospo.noaa.gov/data/sst/contour/global.cf.gif", CacheMinutes = 720 },
+        // Earth
+        new() { Label = "Fire + Smoke (NOAA HMS)", Url = "https://www.ospo.noaa.gov/data/land/fire/currenthms.jpg", CacheMinutes = 180 },
+        new() { Label = "US Drought Monitor", Url = "https://droughtmonitor.unl.edu/data/png/current/current_usdm.png", CacheMinutes = 1440 },
+        new() { Label = "Earthquakes Near Bay Area (USGS)", Url = "card:quakes", CacheMinutes = 15 },
+        // Space / sky
         new() { Label = "Aurora Forecast (SWPC)", Url = "https://services.swpc.noaa.gov/images/aurora-forecast-northern-hemisphere.jpg", CacheMinutes = 25 },
+        new() { Label = "Solar Wind (ACE 24h)", Url = "https://services.swpc.noaa.gov/images/ace-mag-swepam-24-hour.gif", CacheMinutes = 30 },
+        new() { Label = "Geomagnetic Activity (SWPC)", Url = "https://services.swpc.noaa.gov/images/geospace/geospace_3_day.png", CacheMinutes = 60 },
         new() { Label = "Sun Now - SDO 304A", Url = "https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_0304.jpg", CacheMinutes = 12 },
+        new() { Label = "ISS Position Now", Url = "card:iss", CacheMinutes = 5 },
+        new() { Label = "Day / Night Terminator", Url = "https://www.timeanddate.com/scripts/sunmap.php?iso={utc}", CacheMinutes = 30 },
+        new() { Label = "Moon Phase Tonight", Url = "card:moon", CacheMinutes = 360 },
         new() { Label = "GOES-18 Full Disk", Url = "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/FD/GEOCOLOR/1808x1808.jpg", CacheMinutes = 9 }
     };
 
