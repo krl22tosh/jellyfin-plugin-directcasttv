@@ -199,6 +199,18 @@
                         <label for="PwsChannelNumber">Ch #</label>
                         <input id="PwsChannelNumber" type="text" placeholder="352" />
                     </div>
+                    <div class="dc-field">
+                        <label for="PwsAlertArea">NWS Alert Area (state, blank = nationwide)</label>
+                        <input id="PwsAlertArea" type="text" placeholder="CA" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="PwsSlideSeconds">Map Slide Seconds</label>
+                        <input id="PwsSlideSeconds" type="number" min="4" max="120" placeholder="12" />
+                    </div>
+                </div>
+                <div class="dc-field" style="margin-top:10px;">
+                    <label for="PwsMapSlides">Live Weather Map Slides (one per line: Label | Image URL | Seconds | Cache Minutes; blank = legacy info card only)</label>
+                    <textarea id="PwsMapSlides" rows="6" style="width:100%;font-family:monospace;font-size:12px;" placeholder="Bay Area Radar (KMUX) | https://radar.weather.gov/ridge/standard/KMUX_loop.gif | 0 | 4"></textarea>
                 </div>
             </div>
 
@@ -626,6 +638,12 @@
             DC.config.PwsFeedUrl = document.querySelector('#PwsFeedUrl').value.trim();
             DC.config.PwsStationName = document.querySelector('#PwsStationName').value.trim() || 'Local Weather';
             DC.config.PwsChannelNumber = document.querySelector('#PwsChannelNumber').value.trim() || '352';
+            DC.config.PwsAlertArea = document.querySelector('#PwsAlertArea').value.trim();
+            DC.config.PwsSlideSeconds = parseInt(document.querySelector('#PwsSlideSeconds').value, 10) || 12;
+            DC.config.PwsMapSlides = document.querySelector('#PwsMapSlides').value.split('\n').map(function (line) {
+                var parts = line.split('|').map(function (x) { return x.trim(); });
+                return { Label: parts[0] || '', Url: parts[1] || '', Seconds: parseInt(parts[2], 10) || 0, CacheMinutes: parseInt(parts[3], 10) || 0 };
+            }).filter(function (slide) { return slide.Url; });
         }
 
         function showAiError(statusEl, err) {
@@ -686,6 +704,12 @@
             DC.config.PwsFeedUrl = document.querySelector('#PwsFeedUrl').value.trim();
             DC.config.PwsStationName = document.querySelector('#PwsStationName').value.trim() || 'Local Weather';
             DC.config.PwsChannelNumber = document.querySelector('#PwsChannelNumber').value.trim() || '352';
+            DC.config.PwsAlertArea = document.querySelector('#PwsAlertArea').value.trim();
+            DC.config.PwsSlideSeconds = parseInt(document.querySelector('#PwsSlideSeconds').value, 10) || 12;
+            DC.config.PwsMapSlides = document.querySelector('#PwsMapSlides').value.split('\n').map(function (line) {
+                var parts = line.split('|').map(function (x) { return x.trim(); });
+                return { Label: parts[0] || '', Url: parts[1] || '', Seconds: parseInt(parts[2], 10) || 0, CacheMinutes: parseInt(parts[3], 10) || 0 };
+            }).filter(function (slide) { return slide.Url; });
 
             ApiClient.updatePluginConfiguration(DC.pluginId, DC.config).then(function () {
                 var nextNum = String((DC.config.VirtualChannels || []).length + 100);
@@ -833,6 +857,11 @@
                 document.querySelector('#PwsFeedUrl').value = DC.config.PwsFeedUrl || '';
                 document.querySelector('#PwsStationName').value = DC.config.PwsStationName || 'Local Weather';
                 document.querySelector('#PwsChannelNumber').value = DC.config.PwsChannelNumber || '352';
+                document.querySelector('#PwsAlertArea').value = DC.config.PwsAlertArea || '';
+                document.querySelector('#PwsSlideSeconds').value = DC.config.PwsSlideSeconds || 12;
+                document.querySelector('#PwsMapSlides').value = (DC.config.PwsMapSlides || []).map(function (slide) {
+                    return [slide.Label || '', slide.Url || '', slide.Seconds || 0, slide.CacheMinutes || 0].join(' | ');
+                }).join('\n');
                 renderChannels();
                 renderIptv();
                 refreshLiveStatus();
@@ -882,6 +911,12 @@
             DC.config.PwsFeedUrl = document.querySelector('#PwsFeedUrl').value.trim();
             DC.config.PwsStationName = document.querySelector('#PwsStationName').value.trim() || 'Local Weather';
             DC.config.PwsChannelNumber = document.querySelector('#PwsChannelNumber').value.trim() || '352';
+            DC.config.PwsAlertArea = document.querySelector('#PwsAlertArea').value.trim();
+            DC.config.PwsSlideSeconds = parseInt(document.querySelector('#PwsSlideSeconds').value, 10) || 12;
+            DC.config.PwsMapSlides = document.querySelector('#PwsMapSlides').value.split('\n').map(function (line) {
+                var parts = line.split('|').map(function (x) { return x.trim(); });
+                return { Label: parts[0] || '', Url: parts[1] || '', Seconds: parseInt(parts[2], 10) || 0, CacheMinutes: parseInt(parts[3], 10) || 0 };
+            }).filter(function (slide) { return slide.Url; });
 
             ApiClient.updatePluginConfiguration(DC.pluginId, DC.config).then(function (result) {
                 ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('DirectCastTV/refresh') }).finally(function () {

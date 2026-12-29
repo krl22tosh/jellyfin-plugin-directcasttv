@@ -50,7 +50,32 @@ public class PluginConfiguration : BasePluginConfiguration
     public string PwsStationName { get; set; } = "Local Weather";
     public string PwsChannelNumber { get; set; } = "352";
     public string PwsChannelName { get; set; } = "Weather Station";
+    // NWS alert area filter (state code, e.g. "CA"). Empty = nationwide (legacy).
+    public string PwsAlertArea { get; set; } = "CA";
+    // Seconds per weather map slide (per-slide Seconds overrides when > 0).
+    public int PwsSlideSeconds { get; set; } = 12;
+    // Live weather / space-weather map slides rotated after the conditions card.
+    // All defaults are free public sources, no API key. Empty list = legacy info card only.
+    public List<PwsMapSlideConfig> PwsMapSlides { get; set; } = new()
+    {
+        new() { Label = "Bay Area Radar (KMUX)", Url = "https://radar.weather.gov/ridge/standard/KMUX_loop.gif", CacheMinutes = 4 },
+        new() { Label = "GOES-18 West Satellite", Url = "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/wus/GEOCOLOR/1000x1000.jpg", CacheMinutes = 9 },
+        new() { Label = "US Radar (CONUS)", Url = "https://radar.weather.gov/ridge/standard/CONUS_loop.gif", CacheMinutes = 4 },
+        new() { Label = "Aurora Forecast (SWPC)", Url = "https://services.swpc.noaa.gov/images/aurora-forecast-northern-hemisphere.jpg", CacheMinutes = 25 },
+        new() { Label = "Sun Now - SDO 304A", Url = "https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_0304.jpg", CacheMinutes = 12 },
+        new() { Label = "GOES-18 Full Disk", Url = "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/FD/GEOCOLOR/1808x1808.jpg", CacheMinutes = 9 }
+    };
 
     public List<IptvSourceConfig> IptvSources { get; set; } = new();
     public List<VirtualChannelConfig> VirtualChannels { get; set; } = new();
+}
+
+public class PwsMapSlideConfig
+{
+    public string Label { get; set; } = string.Empty;
+    public string Url { get; set; } = string.Empty;
+    // 0 = use PluginConfiguration.PwsSlideSeconds.
+    public int Seconds { get; set; } = 0;
+    // Image cache TTL in minutes; 0 = infer from source host.
+    public int CacheMinutes { get; set; } = 0;
 }

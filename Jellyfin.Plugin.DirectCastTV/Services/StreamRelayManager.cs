@@ -18,6 +18,7 @@ public class StreamRelayManager
 {
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly HaWebhookService _haWebhook;
+    private readonly WeatherMapService _weatherMaps;
     private readonly ILogger<StreamRelayManager> _logger;
     private readonly ConcurrentDictionary<string, IptvBroadcastSession> _activeIptvSessions = new();
     private readonly ConcurrentDictionary<string, TrackedChannelState> _activeChannelStates = new();
@@ -32,10 +33,12 @@ public class StreamRelayManager
     public StreamRelayManager(
         IHttpClientFactory httpClientFactory,
         HaWebhookService haWebhook,
+        WeatherMapService weatherMaps,
         ILogger<StreamRelayManager> logger)
     {
         _httpClientFactory = httpClientFactory;
         _haWebhook = haWebhook;
+        _weatherMaps = weatherMaps;
         _logger = logger;
     }
 
@@ -953,6 +956,208 @@ public class StreamRelayManager
             RegisterClientStop(state, linked);
             EndStream(linked);
         }
+    }
+
+
+    /// <summary>
+    /// Weather channel slideshow: conditions card, then rotating live map slides
+    /// (radar / satellite / space weather), each ~PwsSlideSeconds. Same segment-loop
+    /// and silent-AAC behavior as StreamInfoCardAsync. A slide whose image cannot be
+    /// fetched (and has no stale cache) is skipped; if every slide fails, the
+    /// conditions card simply repeats. Never throws for a bad image source.
+    /// </summary>
+    public async Task StreamWeatherSlidesAsync(
+        string channelId,
+        string channelName,
+        string channelNumber,
+        string header,
+        IReadOnlyList<string> lines,
+        string bgHex,
+        Stream outputStream,
+        CancellationToken clientCt,
+        string? deviceKey = null,
+        Func<CancellationToken, Task<IReadOnlyList<string>>>? linesProvider = null)
+    {
+        var linked = BeginExclusiveStream(channelId, clientCt, deviceKey);
+        var state = RegisterClientStart(channelId, channelName, channelNumber, "weatherslides", header, null, "Info", linked);
+        var cfg = Plugin.Instance?.Configuration;
+        var ffmpegPath = string.IsNullOrWhiteSpace(cfg?.FfmpegPath) ? "/usr/lib/jellyfin-ffmpeg/ffmpeg" : cfg.FfmpegPath;
+        var targetW = Math.Clamp(cfg?.NormalizeWidth ?? 1280, 640, 3840);
+        var targetH = Math.Clamp(cfg?.NormalizeHeight ?? 720, 360, 2160);
+        var defaultSeconds = Math.Clamp(cfg?.PwsSlideSeconds ?? 12, 4, 120);
+        var slides = (cfg?.PwsMapSlides ?? new List<Configuration.PwsMapSlideConfig>())
+            .Where(s => !string.IsNullOrWhiteSpace(s.Url))
+            .ToList();
+        var currentLines = lines;
+
+        try
+        {
+            double cumulativeTsOffsetSec = 0.0;
+            var streamEpoch = DateTime.UtcNow;
+
+            while (!linked.Token.IsCancellationRequested)
+            {
+                // Segment 0: conditions card. Segments 1..n: map slides.
+                for (int segment = 0; segment <= slides.Count && !linked.Token.IsCancellationRequested; segment++)
+                {
+                    var segmentStart = DateTime.UtcNow;
+                    int seconds = defaultSeconds;
+                    ProcessStartInfo psi;
+
+                    if (segment == 0)
+                    {
+                        if (linesProvider != null)
+                        {
+                            try
+                            {
+                                var fresh = await linesProvider(linked.Token).ConfigureAwait(false);
+                                if (fresh.Count > 0) currentLines = fresh;
+                            }
+                            catch (OperationCanceledException) { throw; }
+                            catch { /* keep last good lines */ }
+                        }
+                        state.ProgramTitle = header;
+                        psi = BuildWeatherSegmentPsi(ffmpegPath, targetW, targetH, seconds, cumulativeTsOffsetSec,
+                            inputArgs: new[] { "-re", "-f", "lavfi", "-i", $"color=c={bgHex}:s={targetW}x{targetH}:r=30" },
+                            videoFilter: BuildInfoCardFilter(header, currentLines));
+                    }
+                    else
+                    {
+                        var slide = slides[segment - 1];
+                        seconds = slide.Seconds > 0 ? Math.Clamp(slide.Seconds, 4, 120) : defaultSeconds;
+                        string? imagePath = null;
+                        try
+                        {
+                            imagePath = await _weatherMaps.GetSlideImageAsync(slide, linked.Token).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) { throw; }
+                        catch { /* skip slide below */ }
+
+                        if (string.IsNullOrWhiteSpace(imagePath) || !File.Exists(imagePath))
+                        {
+                            continue;
+                        }
+
+                        var label = string.IsNullOrWhiteSpace(slide.Label) ? "Weather Map" : slide.Label;
+                        if (label.Contains("Aurora", StringComparison.OrdinalIgnoreCase))
+                        {
+                            var kp = await _weatherMaps.GetKpIndexAsync(linked.Token).ConfigureAwait(false);
+                            if (!string.IsNullOrWhiteSpace(kp)) label = $"{label}  |  {kp}";
+                        }
+                        state.ProgramTitle = $"{header} — {label}";
+                        var footer = currentLines.Count > 0 ? currentLines[0] : string.Empty;
+                        var isGif = imagePath.EndsWith(".gif", StringComparison.OrdinalIgnoreCase);
+                        var inputArgs = isGif
+                            ? new[] { "-re", "-ignore_loop", "0", "-stream_loop", "-1", "-i", imagePath }
+                            : new[] { "-re", "-loop", "1", "-framerate", "30", "-i", imagePath };
+                        var filter =
+                            $"scale={targetW}:{targetH}:force_original_aspect_ratio=decrease," +
+                            $"pad={targetW}:{targetH}:(ow-iw)/2:(oh-ih)/2:color=0x0b1c2c,setsar=1,fps=30," +
+                            $"drawtext=text='{EscapeDrawText(label)}':fontcolor=white:fontsize=34:x=32:y=24:box=1:boxcolor=black@0.55:boxborderw=12," +
+                            $"drawtext=text='{EscapeDrawText(footer)}':fontcolor=#bfdbfe:fontsize=24:x=32:y=h-52:box=1:boxcolor=black@0.55:boxborderw=10," +
+                            "format=yuv420p";
+                        psi = BuildWeatherSegmentPsi(ffmpegPath, targetW, targetH, seconds, cumulativeTsOffsetSec, inputArgs, filter);
+                    }
+
+                    bool disconnected = await RunFfmpegIterationAsync(psi, channelId, channelName, linked, outputStream).ConfigureAwait(false);
+                    if (disconnected || linked.Token.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    // Guard against an ffmpeg segment dying instantly (bad image):
+                    // pace the loop so we never spin hot on a broken source.
+                    var elapsed = DateTime.UtcNow - segmentStart;
+                    if (elapsed < TimeSpan.FromSeconds(2))
+                    {
+                        await Task.Delay(1000, linked.Token).ConfigureAwait(false);
+                    }
+                    cumulativeTsOffsetSec = Math.Max(cumulativeTsOffsetSec + 1.0, (DateTime.UtcNow - streamEpoch).TotalSeconds);
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            RegisterClientStop(state, linked);
+            EndStream(linked);
+        }
+    }
+
+    private static string BuildInfoCardFilter(string header, IReadOnlyList<string> lines)
+    {
+        var filters = new List<string>
+        {
+            $"drawtext=text='{EscapeDrawText(header)}':fontcolor=#93c5fd:fontsize=44:x=64:y=56"
+        };
+        int y = 132;
+        foreach (var raw in lines.Take(8))
+        {
+            var line = EscapeDrawText(raw);
+            var color = raw.StartsWith("ALERT", StringComparison.OrdinalIgnoreCase)
+                || raw.StartsWith("EXTREME", StringComparison.OrdinalIgnoreCase)
+                ? "#fca5a5"
+                : "white";
+            filters.Add($"drawtext=text='{line}':fontcolor={color}:fontsize=26:x=64:y={y}");
+            y += 62;
+        }
+        filters.Add("format=yuv420p");
+        return string.Join(",", filters);
+    }
+
+    private static ProcessStartInfo BuildWeatherSegmentPsi(
+        string ffmpegPath, int targetW, int targetH, int seconds,
+        double cumulativeTsOffsetSec, string[] inputArgs, string videoFilter)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = ffmpegPath,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        psi.ArgumentList.Add("-nostats");
+        psi.ArgumentList.Add("-loglevel");
+        psi.ArgumentList.Add("warning");
+        foreach (var arg in inputArgs) psi.ArgumentList.Add(arg);
+        psi.ArgumentList.Add("-f");
+        psi.ArgumentList.Add("lavfi");
+        psi.ArgumentList.Add("-i");
+        psi.ArgumentList.Add("anullsrc=r=48000:cl=stereo");
+        psi.ArgumentList.Add("-t");
+        psi.ArgumentList.Add(seconds.ToString(CultureInfo.InvariantCulture));
+        psi.ArgumentList.Add("-vf");
+        psi.ArgumentList.Add(videoFilter);
+        psi.ArgumentList.Add("-c:v");
+        psi.ArgumentList.Add("libx264");
+        psi.ArgumentList.Add("-preset");
+        psi.ArgumentList.Add("ultrafast");
+        psi.ArgumentList.Add("-tune");
+        psi.ArgumentList.Add("stillimage");
+        psi.ArgumentList.Add("-g");
+        psi.ArgumentList.Add("60");
+        psi.ArgumentList.Add("-b:v");
+        psi.ArgumentList.Add("1500k");
+        psi.ArgumentList.Add("-c:a");
+        psi.ArgumentList.Add("aac");
+        psi.ArgumentList.Add("-b:a");
+        psi.ArgumentList.Add("64k");
+        psi.ArgumentList.Add("-ac");
+        psi.ArgumentList.Add("2");
+        psi.ArgumentList.Add("-ar");
+        psi.ArgumentList.Add("48000");
+        if (cumulativeTsOffsetSec > 0.0)
+        {
+            psi.ArgumentList.Add("-output_ts_offset");
+            psi.ArgumentList.Add(cumulativeTsOffsetSec.ToString("F3", CultureInfo.InvariantCulture));
+        }
+        psi.ArgumentList.Add("-mpegts_flags");
+        psi.ArgumentList.Add("+resend_headers");
+        psi.ArgumentList.Add("-f");
+        psi.ArgumentList.Add("mpegts");
+        psi.ArgumentList.Add("pipe:1");
+        return psi;
     }
 
     private async Task<bool> RunFfmpegIterationAsync(
