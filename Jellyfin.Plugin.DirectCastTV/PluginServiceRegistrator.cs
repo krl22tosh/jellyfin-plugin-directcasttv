@@ -51,6 +51,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<FreshRssService>();
         serviceCollection.AddSingleton<PwsWeatherService>();
         serviceCollection.AddSingleton<WeatherMapService>();
+        serviceCollection.AddSingleton<WeatherNarrationService>();
+        serviceCollection.AddSingleton<MorningBriefingService>();
         serviceCollection.AddSingleton<ILiveTvService, DirectCastLiveTvService>();
     }
 }
