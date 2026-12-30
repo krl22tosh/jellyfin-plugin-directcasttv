@@ -976,7 +976,8 @@ public class StreamRelayManager
         Stream outputStream,
         CancellationToken clientCt,
         string? deviceKey = null,
-        Func<CancellationToken, Task<IReadOnlyList<string>>>? linesProvider = null)
+        Func<CancellationToken, Task<IReadOnlyList<string>>>? linesProvider = null,
+        Func<CancellationToken, Task<string?>>? narrationFooterProvider = null)
     {
         var linked = BeginExclusiveStream(channelId, clientCt, deviceKey);
         var state = RegisterClientStart(channelId, channelName, channelNumber, "weatherslides", header, null, "Info", linked);
@@ -1000,6 +1001,7 @@ public class StreamRelayManager
             slides = slides.OrderBy(x => order.TryGetValue(x.Url, out var i) ? i : 999).ToList();
         }
         var currentLines = lines;
+        var narrationFooter = string.Empty;
 
         try
         {
@@ -1008,6 +1010,16 @@ public class StreamRelayManager
 
             while (!linked.Token.IsCancellationRequested)
             {
+                if (narrationFooterProvider != null)
+                {
+                    try
+                    {
+                        var footerText = await narrationFooterProvider(linked.Token).ConfigureAwait(false);
+                        if (!string.IsNullOrWhiteSpace(footerText)) narrationFooter = footerText;
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch { /* keep last narration footer */ }
+                }
                 // Segment 0: conditions card. Segments 1..n: map slides.
                 var sequence = new List<int> { -1 };
                 for (int i = 0; i < slides.Count; i++) { sequence.Add(i); if ((i + 1) % 6 == 0 && i + 1 < slides.Count) sequence.Add(-1); }
@@ -1080,6 +1092,9 @@ public class StreamRelayManager
                             $"scale={targetW}:{targetH}:force_original_aspect_ratio=decrease," +
                             $"pad={targetW}:{targetH}:(ow-iw)/2:(oh-ih)/2:color=0x0b1c2c,setsar=1,fps=30," +
                             $"drawtext=text='{EscapeDrawText(label)}':fontcolor=white:fontsize=34:x=32:y=24:box=1:boxcolor=black@0.55:boxborderw=12," +
+                            (string.IsNullOrWhiteSpace(narrationFooter)
+                                ? string.Empty
+                                : $"drawtext=text='{EscapeDrawText(narrationFooter)}':fontcolor=white:fontsize=24:x=32:y=h-96:box=1:boxcolor=black@0.55:boxborderw=10,") +
                             $"drawtext=text='{EscapeDrawText(footer)}':fontcolor=#bfdbfe:fontsize=24:x=32:y=h-52:box=1:boxcolor=black@0.55:boxborderw=10," +
                             "format=yuv420p";
                         psi = BuildWeatherSegmentPsi(ffmpegPath, targetW, targetH, seconds, cumulativeTsOffsetSec, inputArgs, filter);
@@ -1095,6 +1110,132 @@ public class StreamRelayManager
                     // pace the loop so we never spin hot on a broken source.
                     var elapsed = DateTime.UtcNow - segmentStart;
                     if (elapsed < TimeSpan.FromSeconds(2))
+                    {
+                        await Task.Delay(1000, linked.Token).ConfigureAwait(false);
+                    }
+                    cumulativeTsOffsetSec = Math.Max(cumulativeTsOffsetSec + 1.0, (DateTime.UtcNow - streamEpoch).TotalSeconds);
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            RegisterClientStop(state, linked);
+            EndStream(linked);
+        }
+    }
+
+
+    /// <summary>
+    /// Generic info-card slide deck (Morning Briefing channel): rotating
+    /// header+lines cards and cached map-image slides, refreshed from
+    /// <paramref name="deckProvider"/> each rotation. Same segment loop,
+    /// silent AAC, and ts-offset continuity as StreamWeatherSlidesAsync.
+    /// A failed deck build or image fetch skips that slide, never the stream.
+    /// </summary>
+    public async Task StreamSlideDeckAsync(
+        string channelId,
+        string channelName,
+        string channelNumber,
+        string header,
+        string bgHex,
+        Stream outputStream,
+        CancellationToken clientCt,
+        string? deviceKey,
+        Func<CancellationToken, Task<IReadOnlyList<SlideCard>>> deckProvider,
+        int defaultSlideSeconds = 12)
+    {
+        var linked = BeginExclusiveStream(channelId, clientCt, deviceKey);
+        var state = RegisterClientStart(channelId, channelName, channelNumber, "slidedeck", header, null, "Info", linked);
+        var cfg = Plugin.Instance?.Configuration;
+        var ffmpegPath = string.IsNullOrWhiteSpace(cfg?.FfmpegPath) ? "/usr/lib/jellyfin-ffmpeg/ffmpeg" : cfg.FfmpegPath;
+        var targetW = Math.Clamp(cfg?.NormalizeWidth ?? 1280, 640, 3840);
+        var targetH = Math.Clamp(cfg?.NormalizeHeight ?? 720, 360, 2160);
+        var defaultSeconds = Math.Clamp(defaultSlideSeconds, 4, 120);
+        IReadOnlyList<SlideCard> deck = Array.Empty<SlideCard>();
+
+        try
+        {
+            double cumulativeTsOffsetSec = 0.0;
+            var streamEpoch = DateTime.UtcNow;
+
+            while (!linked.Token.IsCancellationRequested)
+            {
+                try
+                {
+                    var fresh = await deckProvider(linked.Token).ConfigureAwait(false);
+                    if (fresh.Count > 0) deck = fresh;
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { /* keep last good deck */ }
+
+                if (deck.Count == 0)
+                {
+                    deck = new[]
+                    {
+                        new SlideCard { Header = header, Lines = new List<string> { "Briefing is updating..." } }
+                    };
+                }
+
+                foreach (var card in deck)
+                {
+                    if (linked.Token.IsCancellationRequested) break;
+                    var segmentStart = DateTime.UtcNow;
+                    var seconds = card.Seconds > 0 ? Math.Clamp(card.Seconds, 4, 120) : defaultSeconds;
+                    ProcessStartInfo psi;
+                    state.ProgramTitle = string.IsNullOrWhiteSpace(card.Header) ? header : $"{header} — {card.Header}";
+
+                    if (!string.IsNullOrWhiteSpace(card.ImageSlideUrl))
+                    {
+                        string? imagePath = null;
+                        try
+                        {
+                            imagePath = await _weatherMaps.GetSlideImageAsync(
+                                new Configuration.PwsMapSlideConfig
+                                {
+                                    Label = card.ImageSlideLabel,
+                                    Url = card.ImageSlideUrl,
+                                    CacheMinutes = card.ImageCacheMinutes
+                                }, linked.Token).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) { throw; }
+                        catch { /* skip slide below */ }
+
+                        if (string.IsNullOrWhiteSpace(imagePath) || !File.Exists(imagePath))
+                        {
+                            continue;
+                        }
+
+                        var label = string.IsNullOrWhiteSpace(card.Header) ? "Weather Map" : card.Header;
+                        var isGif = imagePath.EndsWith(".gif", StringComparison.OrdinalIgnoreCase);
+                        var inputArgs = isGif
+                            ? new[] { "-re", "-ignore_loop", "0", "-stream_loop", "-1", "-i", imagePath }
+                            : new[] { "-re", "-loop", "1", "-framerate", "30", "-i", imagePath };
+                        var filter =
+                            $"scale={targetW}:{targetH}:force_original_aspect_ratio=decrease," +
+                            $"pad={targetW}:{targetH}:(ow-iw)/2:(oh-ih)/2:color=0x0b1c2c,setsar=1,fps=30," +
+                            $"drawtext=text='{EscapeDrawText(label)}':fontcolor=white:fontsize=34:x=32:y=24:box=1:boxcolor=black@0.55:boxborderw=12," +
+                            (string.IsNullOrWhiteSpace(card.Footer)
+                                ? string.Empty
+                                : $"drawtext=text='{EscapeDrawText(card.Footer)}':fontcolor=#bfdbfe:fontsize=24:x=32:y=h-52:box=1:boxcolor=black@0.55:boxborderw=10,") +
+                            "format=yuv420p";
+                        psi = BuildWeatherSegmentPsi(ffmpegPath, targetW, targetH, seconds, cumulativeTsOffsetSec, inputArgs, filter);
+                    }
+                    else
+                    {
+                        psi = BuildWeatherSegmentPsi(ffmpegPath, targetW, targetH, seconds, cumulativeTsOffsetSec,
+                            inputArgs: new[] { "-re", "-f", "lavfi", "-i", $"color=c={bgHex}:s={targetW}x{targetH}:r=30" },
+                            videoFilter: BuildInfoCardFilter(
+                                string.IsNullOrWhiteSpace(card.Header) ? header : card.Header, card.Lines));
+                    }
+
+                    bool disconnected = await RunFfmpegIterationAsync(psi, channelId, channelName, linked, outputStream).ConfigureAwait(false);
+                    if (disconnected || linked.Token.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    if (DateTime.UtcNow - segmentStart < TimeSpan.FromSeconds(2))
                     {
                         await Task.Delay(1000, linked.Token).ConfigureAwait(false);
                     }

@@ -87,6 +87,33 @@ public class PluginConfiguration : BasePluginConfiguration
         new() { Label = "GOES-18 Full Disk", Url = "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/FD/GEOCOLOR/1808x1808.jpg", CacheMinutes = 9 }
     };
 
+    // Morning Briefing Channel (calendar + weather + house status slides).
+    // Default 903: 900 Weather, 901 FreshRSS, 902 SUB/WAVE on Karl's guide.
+    public bool BriefingEnabled { get; set; } = true;
+    public string BriefingChannelNumber { get; set; } = "903";
+    public string BriefingChannelName { get; set; } = "Morning Briefing";
+    public int BriefingSlideSeconds { get; set; } = 12;
+    // Secret iCal (ICS) URL, e.g. Google Calendar "Secret address in iCal
+    // format". Entered in plugin settings only; never commit a real value.
+    public string BriefingCalendarIcsUrl { get; set; } = string.Empty;
+    // Home Assistant house status (long-lived access token, settings only).
+    public string BriefingHaBaseUrl { get; set; } = string.Empty;
+    public string BriefingHaToken { get; set; } = string.Empty;
+    // Optional comma-separated entity_ids; empty = auto summary.
+    public string BriefingHaEntities { get; set; } = string.Empty;
+    public bool BriefingIncludeWeatherMaps { get; set; } = true;
+
+    // Weather narration scripts (Hermes free-model route via LiteLLM).
+    // Endpoint/key empty = reuse AiEndpointUrl/AiApiKey above. Point the
+    // endpoint at the Hermes API server (http://host:8642/v1) if reachable,
+    // or leave empty to use LiteLLM with Hermes' default free model.
+    public bool NarrationEnabled { get; set; } = true;
+    public string NarrationEndpointUrl { get; set; } = string.Empty;
+    public string NarrationModel { get; set; } = "gemini-flash-lite-latest";
+    public string NarrationApiKey { get; set; } = string.Empty;
+    public string NarrationLocation { get; set; } = "Concord, California";
+    public int NarrationCacheMinutes { get; set; } = 180;
+
     public List<IptvSourceConfig> IptvSources { get; set; } = new();
     public List<VirtualChannelConfig> VirtualChannels { get; set; } = new();
 }

@@ -37,6 +37,8 @@ public class StreamController : ControllerBase
     private readonly SubwaveService _subwave;
     private readonly FreshRssService _freshRss;
     private readonly PwsWeatherService _pwsWeather;
+    private readonly WeatherNarrationService _narration;
+    private readonly MorningBriefingService _briefing;
     private readonly ILibraryManager _libraryManager;
     private readonly ISessionManager _sessionManager;
 
@@ -51,6 +53,8 @@ public class StreamController : ControllerBase
         SubwaveService subwave,
         FreshRssService freshRss,
         PwsWeatherService pwsWeather,
+        WeatherNarrationService narration,
+        MorningBriefingService briefing,
         ILibraryManager libraryManager,
         ISessionManager sessionManager)
     {
@@ -64,6 +68,8 @@ public class StreamController : ControllerBase
         _subwave = subwave;
         _freshRss = freshRss;
         _pwsWeather = pwsWeather;
+        _narration = narration;
+        _briefing = briefing;
         _libraryManager = libraryManager;
         _sessionManager = sessionManager;
     }
@@ -235,6 +241,21 @@ public class StreamController : ControllerBase
                 Type = "external",
                 LogoUrl = $"{baseUrl}/DirectCastTV/logo/pws_weather.svg",
                 StreamUrl = $"{baseUrl}/DirectCastTV/stream/pws_weather"
+            });
+        }
+        if (config?.BriefingEnabled == true)
+        {
+            var num = string.IsNullOrWhiteSpace(config.BriefingChannelNumber) ? "903" : config.BriefingChannelNumber;
+            var name = string.IsNullOrWhiteSpace(config.BriefingChannelName) ? "Morning Briefing" : config.BriefingChannelName;
+            list.Add(new ChannelSummary
+            {
+                Id = "morning_briefing",
+                JellyfinItemId = ResolveJellyfinId("morning_briefing", num, name),
+                Number = num,
+                Name = name,
+                Type = "external",
+                LogoUrl = $"{baseUrl}/DirectCastTV/logo/morning_briefing.svg",
+                StreamUrl = $"{baseUrl}/DirectCastTV/stream/morning_briefing"
             });
         }
 
@@ -606,6 +627,15 @@ public class StreamController : ControllerBase
             iconType = "cloud";
             subtitle = "PWS + NWS ALERTS";
         }
+        else if (string.Equals(channelId, "morning_briefing", StringComparison.Ordinal))
+        {
+            var cfg = Plugin.Instance?.Configuration;
+            number = string.IsNullOrWhiteSpace(cfg?.BriefingChannelNumber) ? "903" : cfg.BriefingChannelNumber;
+            name = string.IsNullOrWhiteSpace(cfg?.BriefingChannelName) ? "Morning Briefing" : cfg.BriefingChannelName;
+            color = "#d97706";
+            iconType = "sun";
+            subtitle = "CALENDAR + WEATHER + HOUSE";
+        }
         else
         {
             var iptv = _iptvAggregator.TryGetChannel(channelId);
@@ -749,11 +779,23 @@ public class StreamController : ControllerBase
                 () => _virtualSchedule.GetNextBackgroundAudioPath()).ConfigureAwait(false);
             return;
         }
+        if (channelId == "morning_briefing" && cfg?.BriefingEnabled == true)
+        {
+            Response.ContentType = "video/mp2t";
+            Response.Headers["Cache-Control"] = "no-store";
+            await _relayManager.StreamSlideDeckAsync(channelId, cfg.BriefingChannelName,
+                cfg.BriefingChannelNumber, "Morning Briefing", "#1c1917",
+                Response.Body, cancellationToken, deviceKey,
+                ct => _briefing.BuildDeckAsync(ct),
+                cfg.BriefingSlideSeconds).ConfigureAwait(false);
+            return;
+        }
         if (channelId == "pws_weather" && cfg?.PwsEnabled == true)
         {
             var weather = await _pwsWeather.GetReadingAsync(cancellationToken).ConfigureAwait(false);
+            var narration = await _narration.GetNarrationAsync(weather, cancellationToken).ConfigureAwait(false);
             var lines = weather == null ? new List<string> { "Weather data unavailable. Check the configured feed." }
-                : BuildPwsCardLines(weather);
+                : BuildPwsCardLines(weather, narration.Lines);
             Response.ContentType = "video/mp2t";
             Response.Headers["Cache-Control"] = "no-store";
             if (cfg.PwsMapSlides != null && cfg.PwsMapSlides.Any(s => !string.IsNullOrWhiteSpace(s.Url)))
@@ -764,7 +806,15 @@ public class StreamController : ControllerBase
                     async ct =>
                     {
                         var fresh = await _pwsWeather.GetReadingAsync(ct).ConfigureAwait(false);
-                        return fresh == null ? lines : BuildPwsCardLines(fresh);
+                        if (fresh == null) return lines;
+                        var freshNarration = await _narration.GetNarrationAsync(fresh, ct).ConfigureAwait(false);
+                        return BuildPwsCardLines(fresh, freshNarration.Lines);
+                    },
+                    async ct =>
+                    {
+                        var fresh = await _pwsWeather.GetReadingAsync(ct).ConfigureAwait(false);
+                        var freshNarration = await _narration.GetNarrationAsync(fresh, ct).ConfigureAwait(false);
+                        return freshNarration.Lines.FirstOrDefault();
                     }).ConfigureAwait(false);
             }
             else
@@ -896,7 +946,7 @@ public class StreamController : ControllerBase
     }
 
 
-    private static List<string> BuildPwsCardLines(PwsReading wx)
+    private static List<string> BuildPwsCardLines(PwsReading wx, IReadOnlyList<string>? narrationLines = null)
     {
         var lines = new List<string>
         {
@@ -905,21 +955,87 @@ public class StreamController : ControllerBase
             $"Pressure: {wx.Pressure}  |  Rain: {wx.Precip}"
         };
 
+        var hasNarration = narrationLines != null && narrationLines.Count > 0;
+        if (hasNarration)
+        {
+            lines.AddRange(narrationLines!.Take(2));
+        }
+
         if (wx.ExtremeEvents != null && wx.ExtremeEvents.Count > 0)
         {
             lines.Add("EXTREME WEATHER ALERTS (NWS):");
-            foreach (var ev in wx.ExtremeEvents.Take(3))
+            foreach (var ev in wx.ExtremeEvents.Take(hasNarration ? 2 : 3))
             {
                 lines.Add($"ALERT: {ev}");
             }
         }
-        else
+        else if (!hasNarration)
         {
             lines.Add("No active Extreme/Severe NWS alerts.");
         }
 
-        lines.Add($"Updated: {wx.ObservedUtc.ToLocalTime():h:mm tt}");
-        return lines;
+        if (!hasNarration)
+        {
+            lines.Add($"Updated: {wx.ObservedUtc.ToLocalTime():h:mm tt}");
+        }
+        return lines.Take(8).ToList();
+    }
+
+    /// <summary>
+    /// Current weather narration script (Hermes/LiteLLM, cached). Weather
+    /// text only, so anonymous like /status; a cron curl here keeps the
+    /// cache warm. Refresh is TTL- and lock-bounded in the service.
+    /// </summary>
+    [HttpGet("narration")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetNarration(CancellationToken cancellationToken)
+    {
+        var weather = await _pwsWeather.GetReadingAsync(cancellationToken).ConfigureAwait(false);
+        var narration = await _narration.GetNarrationAsync(weather, cancellationToken).ConfigureAwait(false);
+        return Ok(new
+        {
+            text = narration.Text,
+            lines = narration.Lines,
+            source = narration.Source,
+            model = narration.Model,
+            generatedUtc = narration.GeneratedUtc
+        });
+    }
+
+    [HttpPost("narration/refresh")]
+    [Authorize]
+    public async Task<IActionResult> RefreshNarration(CancellationToken cancellationToken)
+    {
+        var weather = await _pwsWeather.GetReadingAsync(cancellationToken).ConfigureAwait(false);
+        var narration = await _narration.GetNarrationAsync(weather, cancellationToken, forceRefresh: true).ConfigureAwait(false);
+        return Ok(new
+        {
+            text = narration.Text,
+            lines = narration.Lines,
+            source = narration.Source,
+            model = narration.Model,
+            generatedUtc = narration.GeneratedUtc
+        });
+    }
+
+    /// <summary>Morning Briefing deck preview as JSON. Authorized: it can
+    /// contain calendar titles and house status.</summary>
+    [HttpGet("briefing")]
+    [Authorize]
+    public async Task<IActionResult> GetBriefing(CancellationToken cancellationToken)
+    {
+        var deck = await _briefing.BuildDeckAsync(cancellationToken).ConfigureAwait(false);
+        return Ok(new
+        {
+            generatedLocal = DateTime.Now,
+            slides = deck.Select(s => new
+            {
+                header = s.Header,
+                lines = s.Lines,
+                imageSlideUrl = s.ImageSlideUrl,
+                footer = s.Footer
+            })
+        });
     }
 
     [HttpGet("top-genres")]

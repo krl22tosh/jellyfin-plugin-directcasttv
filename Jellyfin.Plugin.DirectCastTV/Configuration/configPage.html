@@ -212,6 +212,73 @@
                     <label for="PwsMapSlides">Live Weather Map Slides (one per line: Label | Image URL | Seconds | Cache Minutes; blank = legacy info card only)</label>
                     <textarea id="PwsMapSlides" rows="6" style="width:100%;font-family:monospace;font-size:12px;" placeholder="Bay Area Radar (KMUX) | https://radar.weather.gov/ridge/standard/KMUX_loop.gif | 0 | 4"></textarea>
                 </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:14px;">
+                    <label style="display:flex;align-items:center;gap:6px;font-size:13px;">
+                        <input id="NarrationEnabled" type="checkbox" /> Enable Weather Narration (Hermes/LiteLLM)
+                    </label>
+                    <div class="dc-field">
+                        <label for="NarrationEndpointUrl">Narration Endpoint (blank = AI endpoint above)</label>
+                        <input id="NarrationEndpointUrl" type="text" placeholder="http://192.168.1.128:4000/v1 or Hermes http://host:8642/v1" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="NarrationModel">Narration Model</label>
+                        <input id="NarrationModel" type="text" placeholder="gemini-flash-lite-latest" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="NarrationApiKey">Narration API Key (blank = AI key above)</label>
+                        <input id="NarrationApiKey" type="password" placeholder="Scoped LiteLLM virtual key" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="NarrationLocation">Narration Location</label>
+                        <input id="NarrationLocation" type="text" placeholder="Concord, California" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="NarrationCacheMinutes">Narration Cache Minutes</label>
+                        <input id="NarrationCacheMinutes" type="number" min="15" max="1440" placeholder="180" />
+                    </div>
+                </div>
+            </div>
+
+            <div class="dc-card">
+                <h3 style="margin:0 0 10px 0;">Morning Briefing Channel</h3>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+                    <label style="display:flex;align-items:center;gap:6px;font-size:13px;">
+                        <input id="BriefingEnabled" type="checkbox" /> Enable Morning Briefing
+                    </label>
+                    <div class="dc-field">
+                        <label for="BriefingChannelNumber">Ch # (903; 900 Weather, 901 FreshRSS, 902 SUB/WAVE)</label>
+                        <input id="BriefingChannelNumber" type="text" placeholder="903" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="BriefingChannelName">Channel Name</label>
+                        <input id="BriefingChannelName" type="text" placeholder="Morning Briefing" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="BriefingSlideSeconds">Slide Seconds</label>
+                        <input id="BriefingSlideSeconds" type="number" min="4" max="120" placeholder="12" />
+                    </div>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:13px;">
+                        <input id="BriefingIncludeWeatherMaps" type="checkbox" /> Include Weather Map Slides
+                    </label>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:10px;">
+                    <div class="dc-field">
+                        <label for="BriefingCalendarIcsUrl">Calendar Secret iCal (ICS) URL</label>
+                        <input id="BriefingCalendarIcsUrl" type="password" placeholder="Google Calendar secret iCal address" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="BriefingHaBaseUrl">Home Assistant URL</label>
+                        <input id="BriefingHaBaseUrl" type="text" placeholder="http://192.168.1.224:8123" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="BriefingHaToken">HA Long-Lived Token</label>
+                        <input id="BriefingHaToken" type="password" placeholder="HA profile security token" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="BriefingHaEntities">HA Entities (comma list, blank = auto summary)</label>
+                        <input id="BriefingHaEntities" type="text" placeholder="person.karl, person.tascha, weather.home" />
+                    </div>
+                </div>
             </div>
 
             <div class="dc-card">
@@ -644,6 +711,21 @@
                 var parts = line.split('|').map(function (x) { return x.trim(); });
                 return { Label: parts[0] || '', Url: parts[1] || '', Seconds: parseInt(parts[2], 10) || 0, CacheMinutes: parseInt(parts[3], 10) || 0 };
             }).filter(function (slide) { return slide.Url; });
+            DC.config.NarrationEnabled = document.querySelector('#NarrationEnabled').checked;
+            DC.config.NarrationEndpointUrl = document.querySelector('#NarrationEndpointUrl').value.trim();
+            DC.config.NarrationModel = document.querySelector('#NarrationModel').value.trim() || 'gemini-flash-lite-latest';
+            DC.config.NarrationApiKey = document.querySelector('#NarrationApiKey').value.trim();
+            DC.config.NarrationLocation = document.querySelector('#NarrationLocation').value.trim() || 'Concord, California';
+            DC.config.NarrationCacheMinutes = parseInt(document.querySelector('#NarrationCacheMinutes').value, 10) || 180;
+            DC.config.BriefingEnabled = document.querySelector('#BriefingEnabled').checked;
+            DC.config.BriefingChannelNumber = document.querySelector('#BriefingChannelNumber').value.trim() || '903';
+            DC.config.BriefingChannelName = document.querySelector('#BriefingChannelName').value.trim() || 'Morning Briefing';
+            DC.config.BriefingSlideSeconds = parseInt(document.querySelector('#BriefingSlideSeconds').value, 10) || 12;
+            DC.config.BriefingIncludeWeatherMaps = document.querySelector('#BriefingIncludeWeatherMaps').checked;
+            DC.config.BriefingCalendarIcsUrl = document.querySelector('#BriefingCalendarIcsUrl').value.trim();
+            DC.config.BriefingHaBaseUrl = document.querySelector('#BriefingHaBaseUrl').value.trim();
+            DC.config.BriefingHaToken = document.querySelector('#BriefingHaToken').value.trim();
+            DC.config.BriefingHaEntities = document.querySelector('#BriefingHaEntities').value.trim();
         }
 
         function showAiError(statusEl, err) {
@@ -710,6 +792,21 @@
                 var parts = line.split('|').map(function (x) { return x.trim(); });
                 return { Label: parts[0] || '', Url: parts[1] || '', Seconds: parseInt(parts[2], 10) || 0, CacheMinutes: parseInt(parts[3], 10) || 0 };
             }).filter(function (slide) { return slide.Url; });
+            DC.config.NarrationEnabled = document.querySelector('#NarrationEnabled').checked;
+            DC.config.NarrationEndpointUrl = document.querySelector('#NarrationEndpointUrl').value.trim();
+            DC.config.NarrationModel = document.querySelector('#NarrationModel').value.trim() || 'gemini-flash-lite-latest';
+            DC.config.NarrationApiKey = document.querySelector('#NarrationApiKey').value.trim();
+            DC.config.NarrationLocation = document.querySelector('#NarrationLocation').value.trim() || 'Concord, California';
+            DC.config.NarrationCacheMinutes = parseInt(document.querySelector('#NarrationCacheMinutes').value, 10) || 180;
+            DC.config.BriefingEnabled = document.querySelector('#BriefingEnabled').checked;
+            DC.config.BriefingChannelNumber = document.querySelector('#BriefingChannelNumber').value.trim() || '903';
+            DC.config.BriefingChannelName = document.querySelector('#BriefingChannelName').value.trim() || 'Morning Briefing';
+            DC.config.BriefingSlideSeconds = parseInt(document.querySelector('#BriefingSlideSeconds').value, 10) || 12;
+            DC.config.BriefingIncludeWeatherMaps = document.querySelector('#BriefingIncludeWeatherMaps').checked;
+            DC.config.BriefingCalendarIcsUrl = document.querySelector('#BriefingCalendarIcsUrl').value.trim();
+            DC.config.BriefingHaBaseUrl = document.querySelector('#BriefingHaBaseUrl').value.trim();
+            DC.config.BriefingHaToken = document.querySelector('#BriefingHaToken').value.trim();
+            DC.config.BriefingHaEntities = document.querySelector('#BriefingHaEntities').value.trim();
 
             ApiClient.updatePluginConfiguration(DC.pluginId, DC.config).then(function () {
                 var nextNum = String((DC.config.VirtualChannels || []).length + 100);
@@ -862,6 +959,21 @@
                 document.querySelector('#PwsMapSlides').value = (DC.config.PwsMapSlides || []).map(function (slide) {
                     return [slide.Label || '', slide.Url || '', slide.Seconds || 0, slide.CacheMinutes || 0].join(' | ');
                 }).join('\n');
+                document.querySelector('#NarrationEnabled').checked = DC.config.NarrationEnabled !== false;
+                document.querySelector('#NarrationEndpointUrl').value = DC.config.NarrationEndpointUrl || '';
+                document.querySelector('#NarrationModel').value = DC.config.NarrationModel || 'gemini-flash-lite-latest';
+                document.querySelector('#NarrationApiKey').value = DC.config.NarrationApiKey || '';
+                document.querySelector('#NarrationLocation').value = DC.config.NarrationLocation || 'Concord, California';
+                document.querySelector('#NarrationCacheMinutes').value = DC.config.NarrationCacheMinutes || 180;
+                document.querySelector('#BriefingEnabled').checked = DC.config.BriefingEnabled !== false;
+                document.querySelector('#BriefingChannelNumber').value = DC.config.BriefingChannelNumber || '903';
+                document.querySelector('#BriefingChannelName').value = DC.config.BriefingChannelName || 'Morning Briefing';
+                document.querySelector('#BriefingSlideSeconds').value = DC.config.BriefingSlideSeconds || 12;
+                document.querySelector('#BriefingIncludeWeatherMaps').checked = DC.config.BriefingIncludeWeatherMaps !== false;
+                document.querySelector('#BriefingCalendarIcsUrl').value = DC.config.BriefingCalendarIcsUrl || '';
+                document.querySelector('#BriefingHaBaseUrl').value = DC.config.BriefingHaBaseUrl || '';
+                document.querySelector('#BriefingHaToken').value = DC.config.BriefingHaToken || '';
+                document.querySelector('#BriefingHaEntities').value = DC.config.BriefingHaEntities || '';
                 renderChannels();
                 renderIptv();
                 refreshLiveStatus();
@@ -917,6 +1029,21 @@
                 var parts = line.split('|').map(function (x) { return x.trim(); });
                 return { Label: parts[0] || '', Url: parts[1] || '', Seconds: parseInt(parts[2], 10) || 0, CacheMinutes: parseInt(parts[3], 10) || 0 };
             }).filter(function (slide) { return slide.Url; });
+            DC.config.NarrationEnabled = document.querySelector('#NarrationEnabled').checked;
+            DC.config.NarrationEndpointUrl = document.querySelector('#NarrationEndpointUrl').value.trim();
+            DC.config.NarrationModel = document.querySelector('#NarrationModel').value.trim() || 'gemini-flash-lite-latest';
+            DC.config.NarrationApiKey = document.querySelector('#NarrationApiKey').value.trim();
+            DC.config.NarrationLocation = document.querySelector('#NarrationLocation').value.trim() || 'Concord, California';
+            DC.config.NarrationCacheMinutes = parseInt(document.querySelector('#NarrationCacheMinutes').value, 10) || 180;
+            DC.config.BriefingEnabled = document.querySelector('#BriefingEnabled').checked;
+            DC.config.BriefingChannelNumber = document.querySelector('#BriefingChannelNumber').value.trim() || '903';
+            DC.config.BriefingChannelName = document.querySelector('#BriefingChannelName').value.trim() || 'Morning Briefing';
+            DC.config.BriefingSlideSeconds = parseInt(document.querySelector('#BriefingSlideSeconds').value, 10) || 12;
+            DC.config.BriefingIncludeWeatherMaps = document.querySelector('#BriefingIncludeWeatherMaps').checked;
+            DC.config.BriefingCalendarIcsUrl = document.querySelector('#BriefingCalendarIcsUrl').value.trim();
+            DC.config.BriefingHaBaseUrl = document.querySelector('#BriefingHaBaseUrl').value.trim();
+            DC.config.BriefingHaToken = document.querySelector('#BriefingHaToken').value.trim();
+            DC.config.BriefingHaEntities = document.querySelector('#BriefingHaEntities').value.trim();
 
             ApiClient.updatePluginConfiguration(DC.pluginId, DC.config).then(function (result) {
                 ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('DirectCastTV/refresh') }).finally(function () {

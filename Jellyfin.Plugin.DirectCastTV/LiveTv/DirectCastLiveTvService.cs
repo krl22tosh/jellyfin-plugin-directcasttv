@@ -20,6 +20,7 @@ public class DirectCastLiveTvService : ILiveTvService
     private readonly SubwaveService _subwave;
     private readonly FreshRssService _freshRss;
     private readonly PwsWeatherService _pwsWeather;
+    private readonly WeatherNarrationService _narration;
     private readonly ILogger<DirectCastLiveTvService> _logger;
 
     public DirectCastLiveTvService(
@@ -28,6 +29,7 @@ public class DirectCastLiveTvService : ILiveTvService
         SubwaveService subwave,
         FreshRssService freshRss,
         PwsWeatherService pwsWeather,
+        WeatherNarrationService narration,
         ILogger<DirectCastLiveTvService> logger)
     {
         _iptvAggregator = iptvAggregator;
@@ -35,6 +37,7 @@ public class DirectCastLiveTvService : ILiveTvService
         _subwave = subwave;
         _freshRss = freshRss;
         _pwsWeather = pwsWeather;
+        _narration = narration;
         _logger = logger;
     }
 
@@ -118,6 +121,18 @@ public class DirectCastLiveTvService : ILiveTvService
             });
         }
 
+        if (config?.BriefingEnabled == true)
+        {
+            channels.Add(new ChannelInfo
+            {
+                Id = "morning_briefing",
+                Name = string.IsNullOrWhiteSpace(config.BriefingChannelName) ? "Morning Briefing" : config.BriefingChannelName,
+                Number = string.IsNullOrWhiteSpace(config.BriefingChannelNumber) ? "903" : config.BriefingChannelNumber,
+                ImageUrl = $"{baseUrl}/DirectCastTV/logo/morning_briefing.svg",
+                ChannelType = ChannelType.TV
+            });
+        }
+
         _logger.LogInformation("DirectCastTV: Exposed {Count} channels directly to Jellyfin Live TV", channels.Count);
         return channels;
     }
@@ -192,6 +207,31 @@ public class DirectCastLiveTvService : ILiveTvService
             };
         }
 
+        if (string.Equals(channelId, "morning_briefing", StringComparison.Ordinal))
+        {
+            // Guide-safe: cached narration only, no calendar/house details
+            // and no model call during guide refresh.
+            var cached = _narration.TryGetCached();
+            var wx = await _pwsWeather.GetReadingAsync(cancellationToken).ConfigureAwait(false);
+            var overview = cached?.Text
+                ?? (wx == null
+                    ? "Calendar, weather, and house status slides."
+                    : $"{wx.StationName}: {wx.Temperature}, Humidity {wx.Humidity}, Wind {wx.Wind}. Calendar and house status slides follow.");
+            return new[]
+            {
+                new ProgramInfo
+                {
+                    Id = $"morning_briefing_{startDateUtc.Ticks}",
+                    ChannelId = channelId,
+                    Name = $"Morning Briefing — {DateTime.Now:ddd MMM d}",
+                    Overview = overview,
+                    StartDate = startDateUtc,
+                    EndDate = endDateUtc,
+                    Genres = new List<string> { "News", "Weather" }
+                }
+            };
+        }
+
         if (channelId.StartsWith("virtual_", StringComparison.Ordinal))
         {
             var vcId = channelId["virtual_".Length..];
@@ -247,7 +287,7 @@ public class DirectCastLiveTvService : ILiveTvService
         var zeroTranscode = config?.ZeroTranscodeMode ?? true;
         var allowTranscode = !zeroTranscode || (config?.AllowTranscodeFallback ?? false);
 
-        var isSpecial = channelId is "subwave_radio" or "freshrss_briefing" or "pws_weather";
+        var isSpecial = channelId is "subwave_radio" or "freshrss_briefing" or "pws_weather" or "morning_briefing";
         string targetUrl;
         Models.VirtualScheduleSlot? activeSlot = null;
         if (isSpecial)

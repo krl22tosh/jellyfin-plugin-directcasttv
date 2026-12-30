@@ -180,6 +180,21 @@ public sealed class FreshRssItem
     public DateTime PublishedUtc { get; set; } = DateTime.UtcNow;
 }
 
+/// <summary>One slide in an info-card deck (Morning Briefing).</summary>
+public sealed class SlideCard
+{
+    public string Header { get; set; } = string.Empty;
+    public List<string> Lines { get; set; } = new();
+    // When ImageSlideUrl is set the slide renders that cached map image
+    // (same fetch/cache path as Weather Station slides) instead of Lines.
+    public string ImageSlideLabel { get; set; } = string.Empty;
+    public string ImageSlideUrl { get; set; } = string.Empty;
+    public int ImageCacheMinutes { get; set; } = 0;
+    public string Footer { get; set; } = string.Empty;
+    // 0 = deck default seconds.
+    public int Seconds { get; set; } = 0;
+}
+
 public sealed class PwsReading
 {
     public string StationName { get; set; } = "Local Weather";
