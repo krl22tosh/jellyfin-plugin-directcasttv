@@ -114,6 +114,31 @@ public class PluginConfiguration : BasePluginConfiguration
     public string NarrationLocation { get; set; } = "Concord, California";
     public int NarrationCacheMinutes { get; set; } = 180;
 
+    // WorldMonitor Channel (koala73/worldmonitor world events/headlines).
+    // Default 904: 900 Weather, 901 FreshRSS, 902 SUB/WAVE, 903 Briefing.
+    // Default OFF and no URL: enabling is an explicit opt-in, nothing
+    // changes on upgrade. Base URL is a self-hosted instance
+    // (http://host:3000) or the hosted service; the plugin calls
+    // {base}/api/news/v1/list-feed-digest. API key (hosted/operator key)
+    // is settings-only, sent as X-WorldMonitor-Key, never committed.
+    public bool WorldMonitorEnabled { get; set; } = false;
+    public string WorldMonitorChannelNumber { get; set; } = "904";
+    public string WorldMonitorChannelName { get; set; } = "World Monitor";
+    public int WorldMonitorSlideSeconds { get; set; } = 15;
+    public string WorldMonitorBaseUrl { get; set; } = string.Empty;
+    public string WorldMonitorApiKey { get; set; } = string.Empty;
+    public string WorldMonitorVariant { get; set; } = "full";
+    public string WorldMonitorLang { get; set; } = "en";
+    // Comma-separated digest categories; blank = whole digest, preferred
+    // categories first. Each named category is one small bucket fetch.
+    public string WorldMonitorCategories { get; set; } = string.Empty;
+    public int WorldMonitorCacheMinutes { get; set; } = 15;
+    // Optional map image (screenshot service / static map URL). WorldMonitor
+    // has no screenshot API; blank = no map slide.
+    public string WorldMonitorMapImageUrl { get; set; } = string.Empty;
+    // Hermes narration for this channel (also gated by NarrationEnabled).
+    public bool WorldMonitorNarrationEnabled { get; set; } = true;
+
     public List<IptvSourceConfig> IptvSources { get; set; } = new();
     public List<VirtualChannelConfig> VirtualChannels { get; set; } = new();
 }

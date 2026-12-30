@@ -8,6 +8,7 @@ Native Jellyfin Live TV plugin (`net10.0`) combining IPTV/XMLTV aggregation with
 - Up to 10 top music-video genre channels (818–827), 10 music genre channels (828–837), and an audiobook channel (838)
 - 40 curated library channels (839–878)
 - Music Video, Music, Audiobook, SUB/WAVE radio, and FreshRSS briefing channels
+- Weather Station (900), Morning Briefing (903), and World Monitor (904, default off) slide channels — see [docs/MORNING-BRIEFING-AND-NARRATION.md](docs/MORNING-BRIEFING-AND-NARRATION.md) and [docs/WORLDMONITOR-CHANNEL.md](docs/WORLDMONITOR-CHANNEL.md)
 - Optional AI channel assistant and Home Assistant webhook integration
 - Built-in web configuration UI (`Configuration/configPage.html`)
 

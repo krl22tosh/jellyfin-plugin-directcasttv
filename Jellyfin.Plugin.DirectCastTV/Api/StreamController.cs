@@ -39,6 +39,7 @@ public class StreamController : ControllerBase
     private readonly PwsWeatherService _pwsWeather;
     private readonly WeatherNarrationService _narration;
     private readonly MorningBriefingService _briefing;
+    private readonly WorldMonitorService _worldMonitor;
     private readonly ILibraryManager _libraryManager;
     private readonly ISessionManager _sessionManager;
 
@@ -55,6 +56,7 @@ public class StreamController : ControllerBase
         PwsWeatherService pwsWeather,
         WeatherNarrationService narration,
         MorningBriefingService briefing,
+        WorldMonitorService worldMonitor,
         ILibraryManager libraryManager,
         ISessionManager sessionManager)
     {
@@ -70,6 +72,7 @@ public class StreamController : ControllerBase
         _pwsWeather = pwsWeather;
         _narration = narration;
         _briefing = briefing;
+        _worldMonitor = worldMonitor;
         _libraryManager = libraryManager;
         _sessionManager = sessionManager;
     }
@@ -256,6 +259,22 @@ public class StreamController : ControllerBase
                 Type = "external",
                 LogoUrl = $"{baseUrl}/DirectCastTV/logo/morning_briefing.svg",
                 StreamUrl = $"{baseUrl}/DirectCastTV/stream/morning_briefing"
+            });
+        }
+
+        if (config?.WorldMonitorEnabled == true)
+        {
+            var num = string.IsNullOrWhiteSpace(config.WorldMonitorChannelNumber) ? "904" : config.WorldMonitorChannelNumber;
+            var name = string.IsNullOrWhiteSpace(config.WorldMonitorChannelName) ? "World Monitor" : config.WorldMonitorChannelName;
+            list.Add(new ChannelSummary
+            {
+                Id = "world_monitor",
+                JellyfinItemId = ResolveJellyfinId("world_monitor", num, name),
+                Number = num,
+                Name = name,
+                Type = "external",
+                LogoUrl = $"{baseUrl}/DirectCastTV/logo/world_monitor.svg",
+                StreamUrl = $"{baseUrl}/DirectCastTV/stream/world_monitor"
             });
         }
 
@@ -636,6 +655,15 @@ public class StreamController : ControllerBase
             iconType = "sun";
             subtitle = "CALENDAR + WEATHER + HOUSE";
         }
+        else if (string.Equals(channelId, "world_monitor", StringComparison.Ordinal))
+        {
+            var cfg = Plugin.Instance?.Configuration;
+            number = string.IsNullOrWhiteSpace(cfg?.WorldMonitorChannelNumber) ? "904" : cfg.WorldMonitorChannelNumber;
+            name = string.IsNullOrWhiteSpace(cfg?.WorldMonitorChannelName) ? "World Monitor" : cfg.WorldMonitorChannelName;
+            color = "#0e7490";
+            iconType = "globe";
+            subtitle = "WORLD EVENTS + HEADLINES";
+        }
         else
         {
             var iptv = _iptvAggregator.TryGetChannel(channelId);
@@ -788,6 +816,17 @@ public class StreamController : ControllerBase
                 Response.Body, cancellationToken, deviceKey,
                 ct => _briefing.BuildDeckAsync(ct),
                 cfg.BriefingSlideSeconds).ConfigureAwait(false);
+            return;
+        }
+        if (channelId == "world_monitor" && cfg?.WorldMonitorEnabled == true)
+        {
+            Response.ContentType = "video/mp2t";
+            Response.Headers["Cache-Control"] = "no-store";
+            await _relayManager.StreamSlideDeckAsync(channelId, cfg.WorldMonitorChannelName,
+                cfg.WorldMonitorChannelNumber, "World Monitor", "#082f3a",
+                Response.Body, cancellationToken, deviceKey,
+                ct => _worldMonitor.BuildDeckAsync(ct),
+                cfg.WorldMonitorSlideSeconds).ConfigureAwait(false);
             return;
         }
         if (channelId == "pws_weather" && cfg?.PwsEnabled == true)
@@ -1025,6 +1064,26 @@ public class StreamController : ControllerBase
     public async Task<IActionResult> GetBriefing(CancellationToken cancellationToken)
     {
         var deck = await _briefing.BuildDeckAsync(cancellationToken).ConfigureAwait(false);
+        return Ok(new
+        {
+            generatedLocal = DateTime.Now,
+            slides = deck.Select(s => new
+            {
+                header = s.Header,
+                lines = s.Lines,
+                imageSlideUrl = s.ImageSlideUrl,
+                footer = s.Footer
+            })
+        });
+    }
+
+    /// <summary>WorldMonitor deck preview as JSON. Authorized: it reflects
+    /// the configured feed/key state, even though headlines are public.</summary>
+    [HttpGet("worldmonitor")]
+    [Authorize]
+    public async Task<IActionResult> GetWorldMonitor(CancellationToken cancellationToken)
+    {
+        var deck = await _worldMonitor.BuildDeckAsync(cancellationToken).ConfigureAwait(false);
         return Ok(new
         {
             generatedLocal = DateTime.Now,

@@ -282,6 +282,61 @@
             </div>
 
             <div class="dc-card">
+                <h3 style="margin:0 0 10px 0;">World Monitor Channel</h3>
+                <p style="margin:0 0 10px 0;font-size:13px;opacity:.85;">World events/headlines slides from koala73/worldmonitor. Off by default. Point the URL at a self-hosted instance (http://host:3000) or the hosted service with an API key.</p>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+                    <label style="display:flex;align-items:center;gap:6px;font-size:13px;">
+                        <input id="WorldMonitorEnabled" type="checkbox" /> Enable World Monitor
+                    </label>
+                    <div class="dc-field">
+                        <label for="WorldMonitorChannelNumber">Ch # (904; 900 Weather, 901 FreshRSS, 902 SUB/WAVE, 903 Briefing)</label>
+                        <input id="WorldMonitorChannelNumber" type="text" placeholder="904" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="WorldMonitorChannelName">Channel Name</label>
+                        <input id="WorldMonitorChannelName" type="text" placeholder="World Monitor" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="WorldMonitorSlideSeconds">Slide Seconds</label>
+                        <input id="WorldMonitorSlideSeconds" type="number" min="4" max="120" placeholder="15" />
+                    </div>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:13px;">
+                        <input id="WorldMonitorNarrationEnabled" type="checkbox" /> Hermes Narration (cached, fallback text otherwise)
+                    </label>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:10px;">
+                    <div class="dc-field">
+                        <label for="WorldMonitorBaseUrl">WorldMonitor URL (self-hosted or hosted)</label>
+                        <input id="WorldMonitorBaseUrl" type="text" placeholder="http://192.168.1.182:3000" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="WorldMonitorApiKey">API Key (hosted/operator, blank for open self-host)</label>
+                        <input id="WorldMonitorApiKey" type="password" placeholder="wm_..." />
+                    </div>
+                    <div class="dc-field">
+                        <label for="WorldMonitorVariant">Variant (full/tech/finance/happy/commodity/energy)</label>
+                        <input id="WorldMonitorVariant" type="text" placeholder="full" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="WorldMonitorLang">Language (ISO code)</label>
+                        <input id="WorldMonitorLang" type="text" placeholder="en" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="WorldMonitorCategories">Categories (comma list, blank = whole digest)</label>
+                        <input id="WorldMonitorCategories" type="text" placeholder="politics, economy, technology" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="WorldMonitorCacheMinutes">Feed Cache Minutes</label>
+                        <input id="WorldMonitorCacheMinutes" type="number" min="5" max="240" placeholder="15" />
+                    </div>
+                    <div class="dc-field">
+                        <label for="WorldMonitorMapImageUrl">Map Image URL (optional screenshot/static map)</label>
+                        <input id="WorldMonitorMapImageUrl" type="text" placeholder="https://.../world-map.png" />
+                    </div>
+                </div>
+            </div>
+
+            <div class="dc-card">
                 <div class="dc-toolbar" style="justify-content:space-between;margin-top:0;">
                     <h3 style="margin:0;">Virtual 24/7 Channels (<span id="dcChCount">0</span>)</h3>
                     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
@@ -726,6 +781,18 @@
             DC.config.BriefingHaBaseUrl = document.querySelector('#BriefingHaBaseUrl').value.trim();
             DC.config.BriefingHaToken = document.querySelector('#BriefingHaToken').value.trim();
             DC.config.BriefingHaEntities = document.querySelector('#BriefingHaEntities').value.trim();
+            DC.config.WorldMonitorEnabled = document.querySelector('#WorldMonitorEnabled').checked;
+            DC.config.WorldMonitorChannelNumber = document.querySelector('#WorldMonitorChannelNumber').value.trim() || '904';
+            DC.config.WorldMonitorChannelName = document.querySelector('#WorldMonitorChannelName').value.trim() || 'World Monitor';
+            DC.config.WorldMonitorSlideSeconds = parseInt(document.querySelector('#WorldMonitorSlideSeconds').value, 10) || 15;
+            DC.config.WorldMonitorBaseUrl = document.querySelector('#WorldMonitorBaseUrl').value.trim();
+            DC.config.WorldMonitorApiKey = document.querySelector('#WorldMonitorApiKey').value.trim();
+            DC.config.WorldMonitorVariant = document.querySelector('#WorldMonitorVariant').value.trim() || 'full';
+            DC.config.WorldMonitorLang = document.querySelector('#WorldMonitorLang').value.trim() || 'en';
+            DC.config.WorldMonitorCategories = document.querySelector('#WorldMonitorCategories').value.trim();
+            DC.config.WorldMonitorCacheMinutes = parseInt(document.querySelector('#WorldMonitorCacheMinutes').value, 10) || 15;
+            DC.config.WorldMonitorMapImageUrl = document.querySelector('#WorldMonitorMapImageUrl').value.trim();
+            DC.config.WorldMonitorNarrationEnabled = document.querySelector('#WorldMonitorNarrationEnabled').checked;
         }
 
         function showAiError(statusEl, err) {
@@ -807,6 +874,18 @@
             DC.config.BriefingHaBaseUrl = document.querySelector('#BriefingHaBaseUrl').value.trim();
             DC.config.BriefingHaToken = document.querySelector('#BriefingHaToken').value.trim();
             DC.config.BriefingHaEntities = document.querySelector('#BriefingHaEntities').value.trim();
+            DC.config.WorldMonitorEnabled = document.querySelector('#WorldMonitorEnabled').checked;
+            DC.config.WorldMonitorChannelNumber = document.querySelector('#WorldMonitorChannelNumber').value.trim() || '904';
+            DC.config.WorldMonitorChannelName = document.querySelector('#WorldMonitorChannelName').value.trim() || 'World Monitor';
+            DC.config.WorldMonitorSlideSeconds = parseInt(document.querySelector('#WorldMonitorSlideSeconds').value, 10) || 15;
+            DC.config.WorldMonitorBaseUrl = document.querySelector('#WorldMonitorBaseUrl').value.trim();
+            DC.config.WorldMonitorApiKey = document.querySelector('#WorldMonitorApiKey').value.trim();
+            DC.config.WorldMonitorVariant = document.querySelector('#WorldMonitorVariant').value.trim() || 'full';
+            DC.config.WorldMonitorLang = document.querySelector('#WorldMonitorLang').value.trim() || 'en';
+            DC.config.WorldMonitorCategories = document.querySelector('#WorldMonitorCategories').value.trim();
+            DC.config.WorldMonitorCacheMinutes = parseInt(document.querySelector('#WorldMonitorCacheMinutes').value, 10) || 15;
+            DC.config.WorldMonitorMapImageUrl = document.querySelector('#WorldMonitorMapImageUrl').value.trim();
+            DC.config.WorldMonitorNarrationEnabled = document.querySelector('#WorldMonitorNarrationEnabled').checked;
 
             ApiClient.updatePluginConfiguration(DC.pluginId, DC.config).then(function () {
                 var nextNum = String((DC.config.VirtualChannels || []).length + 100);
@@ -974,6 +1053,18 @@
                 document.querySelector('#BriefingHaBaseUrl').value = DC.config.BriefingHaBaseUrl || '';
                 document.querySelector('#BriefingHaToken').value = DC.config.BriefingHaToken || '';
                 document.querySelector('#BriefingHaEntities').value = DC.config.BriefingHaEntities || '';
+                document.querySelector('#WorldMonitorEnabled').checked = DC.config.WorldMonitorEnabled === true;
+                document.querySelector('#WorldMonitorChannelNumber').value = DC.config.WorldMonitorChannelNumber || '904';
+                document.querySelector('#WorldMonitorChannelName').value = DC.config.WorldMonitorChannelName || 'World Monitor';
+                document.querySelector('#WorldMonitorSlideSeconds').value = DC.config.WorldMonitorSlideSeconds || 15;
+                document.querySelector('#WorldMonitorBaseUrl').value = DC.config.WorldMonitorBaseUrl || '';
+                document.querySelector('#WorldMonitorApiKey').value = DC.config.WorldMonitorApiKey || '';
+                document.querySelector('#WorldMonitorVariant').value = DC.config.WorldMonitorVariant || 'full';
+                document.querySelector('#WorldMonitorLang').value = DC.config.WorldMonitorLang || 'en';
+                document.querySelector('#WorldMonitorCategories').value = DC.config.WorldMonitorCategories || '';
+                document.querySelector('#WorldMonitorCacheMinutes').value = DC.config.WorldMonitorCacheMinutes || 15;
+                document.querySelector('#WorldMonitorMapImageUrl').value = DC.config.WorldMonitorMapImageUrl || '';
+                document.querySelector('#WorldMonitorNarrationEnabled').checked = DC.config.WorldMonitorNarrationEnabled !== false;
                 renderChannels();
                 renderIptv();
                 refreshLiveStatus();
@@ -1044,6 +1135,18 @@
             DC.config.BriefingHaBaseUrl = document.querySelector('#BriefingHaBaseUrl').value.trim();
             DC.config.BriefingHaToken = document.querySelector('#BriefingHaToken').value.trim();
             DC.config.BriefingHaEntities = document.querySelector('#BriefingHaEntities').value.trim();
+            DC.config.WorldMonitorEnabled = document.querySelector('#WorldMonitorEnabled').checked;
+            DC.config.WorldMonitorChannelNumber = document.querySelector('#WorldMonitorChannelNumber').value.trim() || '904';
+            DC.config.WorldMonitorChannelName = document.querySelector('#WorldMonitorChannelName').value.trim() || 'World Monitor';
+            DC.config.WorldMonitorSlideSeconds = parseInt(document.querySelector('#WorldMonitorSlideSeconds').value, 10) || 15;
+            DC.config.WorldMonitorBaseUrl = document.querySelector('#WorldMonitorBaseUrl').value.trim();
+            DC.config.WorldMonitorApiKey = document.querySelector('#WorldMonitorApiKey').value.trim();
+            DC.config.WorldMonitorVariant = document.querySelector('#WorldMonitorVariant').value.trim() || 'full';
+            DC.config.WorldMonitorLang = document.querySelector('#WorldMonitorLang').value.trim() || 'en';
+            DC.config.WorldMonitorCategories = document.querySelector('#WorldMonitorCategories').value.trim();
+            DC.config.WorldMonitorCacheMinutes = parseInt(document.querySelector('#WorldMonitorCacheMinutes').value, 10) || 15;
+            DC.config.WorldMonitorMapImageUrl = document.querySelector('#WorldMonitorMapImageUrl').value.trim();
+            DC.config.WorldMonitorNarrationEnabled = document.querySelector('#WorldMonitorNarrationEnabled').checked;
 
             ApiClient.updatePluginConfiguration(DC.pluginId, DC.config).then(function (result) {
                 ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('DirectCastTV/refresh') }).finally(function () {
