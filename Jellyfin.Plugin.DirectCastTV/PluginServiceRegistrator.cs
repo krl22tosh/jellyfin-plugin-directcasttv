@@ -53,6 +53,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<WeatherMapService>();
         serviceCollection.AddSingleton<WeatherNarrationService>();
         serviceCollection.AddSingleton<MorningBriefingService>();
+        serviceCollection.AddSingleton<WorldMonitorService>();
         serviceCollection.AddSingleton<ILiveTvService, DirectCastLiveTvService>();
     }
 }

@@ -21,6 +21,7 @@ public class DirectCastLiveTvService : ILiveTvService
     private readonly FreshRssService _freshRss;
     private readonly PwsWeatherService _pwsWeather;
     private readonly WeatherNarrationService _narration;
+    private readonly WorldMonitorService _worldMonitor;
     private readonly ILogger<DirectCastLiveTvService> _logger;
 
     public DirectCastLiveTvService(
@@ -30,6 +31,7 @@ public class DirectCastLiveTvService : ILiveTvService
         FreshRssService freshRss,
         PwsWeatherService pwsWeather,
         WeatherNarrationService narration,
+        WorldMonitorService worldMonitor,
         ILogger<DirectCastLiveTvService> logger)
     {
         _iptvAggregator = iptvAggregator;
@@ -38,6 +40,7 @@ public class DirectCastLiveTvService : ILiveTvService
         _freshRss = freshRss;
         _pwsWeather = pwsWeather;
         _narration = narration;
+        _worldMonitor = worldMonitor;
         _logger = logger;
     }
 
@@ -129,6 +132,18 @@ public class DirectCastLiveTvService : ILiveTvService
                 Name = string.IsNullOrWhiteSpace(config.BriefingChannelName) ? "Morning Briefing" : config.BriefingChannelName,
                 Number = string.IsNullOrWhiteSpace(config.BriefingChannelNumber) ? "903" : config.BriefingChannelNumber,
                 ImageUrl = $"{baseUrl}/DirectCastTV/logo/morning_briefing.svg",
+                ChannelType = ChannelType.TV
+            });
+        }
+
+        if (config?.WorldMonitorEnabled == true)
+        {
+            channels.Add(new ChannelInfo
+            {
+                Id = "world_monitor",
+                Name = string.IsNullOrWhiteSpace(config.WorldMonitorChannelName) ? "World Monitor" : config.WorldMonitorChannelName,
+                Number = string.IsNullOrWhiteSpace(config.WorldMonitorChannelNumber) ? "904" : config.WorldMonitorChannelNumber,
+                ImageUrl = $"{baseUrl}/DirectCastTV/logo/world_monitor.svg",
                 ChannelType = ChannelType.TV
             });
         }
@@ -232,6 +247,25 @@ public class DirectCastLiveTvService : ILiveTvService
             };
         }
 
+        if (string.Equals(channelId, "world_monitor", StringComparison.Ordinal))
+        {
+            // Guide-safe: cached headline only, no fetch during guide refresh.
+            var top = _worldMonitor.TryGetCachedTopHeadline();
+            return new[]
+            {
+                new ProgramInfo
+                {
+                    Id = $"world_monitor_{startDateUtc.Ticks}",
+                    ChannelId = channelId,
+                    Name = $"World Monitor — {DateTime.Now:ddd MMM d}",
+                    Overview = top ?? "World events, maps, and headlines from WorldMonitor.",
+                    StartDate = startDateUtc,
+                    EndDate = endDateUtc,
+                    Genres = new List<string> { "News" }
+                }
+            };
+        }
+
         if (channelId.StartsWith("virtual_", StringComparison.Ordinal))
         {
             var vcId = channelId["virtual_".Length..];
@@ -287,7 +321,7 @@ public class DirectCastLiveTvService : ILiveTvService
         var zeroTranscode = config?.ZeroTranscodeMode ?? true;
         var allowTranscode = !zeroTranscode || (config?.AllowTranscodeFallback ?? false);
 
-        var isSpecial = channelId is "subwave_radio" or "freshrss_briefing" or "pws_weather" or "morning_briefing";
+        var isSpecial = channelId is "subwave_radio" or "freshrss_briefing" or "pws_weather" or "morning_briefing" or "world_monitor";
         string targetUrl;
         Models.VirtualScheduleSlot? activeSlot = null;
         if (isSpecial)
